@@ -84,13 +84,13 @@ def nebulisation_efficiency_from_mass(
 ) -> float:
     """Calculates efficiency for signals given a defined mass.
 
-    If `signals` is an array, the mean is used.
+    If `signals` is an array, the mean of all non-zero values is used.
 
     :math:`\\eta = \\frac{m (kg) s (L \\cdot {kg}^{-1}) f}
     {\\overline{I} V (L \\cdot {s}^{-1}) t (s)}`
 
     Args:
-        signal: array of reference particle signals (:math:`I`)
+        signal: mean reference particle signal or array (:math:`I`)
         dwell: dwell time (:math:`t`, s)
         mass: of reference particle (:math:`m`, kg)
         flow_rate: sample inlet flowrate (:math:`V`, L/s)
