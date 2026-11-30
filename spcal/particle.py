@@ -42,7 +42,7 @@ def nebulisation_efficiency_from_number_concentration(
 ) -> float:
     """The nebulistaion efficiency given a number concentration.
 
-    :math:`\\eta = \\frac{N}{c ({#} \\cdot L^{-1}) V (L \\cdot s^{-1}) t (s)}`
+    :math:`\\eta = \\frac{N}{c ({\\#} \\cdot L^{-1}) V (L \\cdot s^{-1}) t (s)}`
 
     Args:
         count: number of detected particles
