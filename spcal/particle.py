@@ -30,8 +30,8 @@ def cell_concentration(
     4 \\pi (d (m))^3 M ({kg} \\cdot {mol}^{-1}) 1000 (L \\cdot m^3)}`
 
     Args:
-        masses: array of material masses (:math:`m`,kg)
-        diameter: cell diameter (:math:`d`,m)
+        masses: array of material masses (:math:`m`, kg)
+        diameter: cell diameter (:math:`d`, m)
         molar_mass: molecular weight (:math:`M`, kg/mol)
     """
     return masses / ((4.0 / 3.0 * np.pi * (diameter / 2.0) ** 3) * 1000.0 * molar_mass)
