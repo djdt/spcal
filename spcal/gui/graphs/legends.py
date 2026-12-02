@@ -53,7 +53,7 @@ class FontScaledItemSample(pyqtgraph.ItemSample):
         widget: QtWidgets.QWidget | None = None,
     ):
         pad = self.pad()
-        pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 0)
+        pen = QtGui.QPen(self.palette().text().color(), 0)
 
         painter.save()
         painter.setPen(pen)
@@ -157,7 +157,7 @@ class HistogramItemSample(FontScaledItemSample):
             self.drawHiddenIcon(painter, rect.adjusted(pad, pad, -pad, -pad))
         else:
             opts = self.item.opts
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 0.0)
+            pen = QtGui.QPen(self.palette().text().color(), 0.0)
             painter.setRenderHint(painter.RenderHint.Antialiasing, False)
             painter.setBrush(pyqtgraph.mkBrush(opts["brush"]))
             painter.setPen(pen)
@@ -252,7 +252,7 @@ class ParticleItemSample(FontScaledItemSample):
                 self.drawHiddenIcon(painter, rect.adjusted(pad, pad, -pad, -pad))
 
         rect.moveLeft(rect.left() + self.width() / 2)
-        pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 0.0)
+        pen = QtGui.QPen(self.palette().text().color(), 0.0)
         if self.item.isVisible():
             painter.setRenderHint(painter.RenderHint.Antialiasing, False)
             painter.setPen(pen)

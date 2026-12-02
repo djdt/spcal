@@ -88,7 +88,7 @@ class SpectraView(SinglePlotGraphicsView):
             ys -= np.nanmean(data_file.spectra(bg_regions), axis=0)
 
         if pen is None:
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 2.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(QtCore.Qt.GlobalColor.red, 2.0 * self.devicePixelRatio())
             pen.setCosmetic(True)
 
         if self.plot.vb is None:

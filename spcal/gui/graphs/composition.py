@@ -141,7 +141,7 @@ class CompositionView(SinglePlotGraphicsView):
                 item.setPos(xpos, 0)
                 label = pyqtgraph.TextItem(
                     f"idx {i + 1}: {count}",
-                    color="black",
+                    color=self.palette().text().color(),
                     anchor=(0.5, 0.0),
                     ensureInBounds=True,
                 )
@@ -172,7 +172,7 @@ class CompositionView(SinglePlotGraphicsView):
                 item.setPos(xpos, 0)
                 label = pyqtgraph.TextItem(
                     f"idx {i + 1}: {count}",
-                    color="black",
+                    color=self.palette().text().color(),
                     anchor=(0.5, 0.0),
                     ensureInBounds=True,
                 )
