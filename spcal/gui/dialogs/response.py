@@ -9,7 +9,7 @@ from spcal.calc import weighted_linreg
 from spcal.datafile import SPCalDataFile
 from spcal.gui.dialogs.io.base import ImportDialogBase
 from spcal.gui.graphs.calibration import CalibrationView
-from spcal.gui.graphs.colors import COLOR_SCHEMES
+from spcal.gui.graphs.colors import color_schemes
 from spcal.gui.graphs.particle import ParticleView
 from spcal.gui.io import (
     get_import_dialog_for_path,
@@ -314,7 +314,7 @@ class ResponseDialog(QtWidgets.QDialog):
         if scheme_name == "Custom":
             scheme = self.customColors()
         else:
-            scheme = COLOR_SCHEMES[scheme_name]
+            scheme = color_schemes()[scheme_name]
 
         concs = self.concentrations()
         intensities = self.intensities()

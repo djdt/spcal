@@ -32,7 +32,7 @@ from spcal.gui.docks.isotopeoptions import SPCalIsotopeOptionsDock
 from spcal.gui.docks.limitoptions import SPCalLimitOptionsDock
 from spcal.gui.docks.outputs import SPCalOutputsDock
 from spcal.gui.docks.toolbar import SPCalOptionsToolBar, SPCalViewToolBar
-from spcal.gui.graphs.colors import BRUSH_STYLES, COLOR_SCHEMES, scheme_icon
+from spcal.gui.graphs.colors import BRUSH_STYLES, color_schemes, scheme_icon
 from spcal.gui.io import (
     SessionImportWorker,
     get_import_dialog_for_path,
@@ -449,7 +449,7 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         icon_size = self.style().pixelMetric(
             QtWidgets.QStyle.PixelMetric.PM_SmallIconSize
         )
-        for scheme in COLOR_SCHEMES:
+        for scheme in color_schemes():
             action = self.action_color_scheme.addAction(scheme)
             action.setIcon(scheme_icon(scheme, icon_size, icon_size))
             action.setCheckable(True)
@@ -869,7 +869,7 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         if scheme_name == "Custom":
             scheme = self.customColors()
         else:
-            scheme = COLOR_SCHEMES[scheme_name]
+            scheme = color_schemes().get(scheme_name, "IBM Carbon")
 
         idx = self.outputs.rowForResult(result)
 
@@ -897,7 +897,9 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             results = sorted(
                 self.processing_results[data_file].values(), key=lambda r: r.isotope
             )
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 1.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(
+                self.palette().text().color(), 1.0 * self.devicePixelRatio()
+            )
             pen.setCosmetic(True)
             brushes = [self.styleForResult(result)[1] for result in results]
 
@@ -908,12 +910,20 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             if data_file is None:
                 return
 
+            pen = QtGui.QPen(
+                self.palette().text().color(), 1.0 * self.devicePixelRatio()
+            )
+            pen.setCosmetic(True)
+            brush = QtGui.QBrush(pen.color())
+
             self.graph.scatter.drawResultsExpr(
                 list(self.processing_results[data_file].values()),
                 self.toolbar.scatter_x.text(),
                 self.toolbar.scatter_y.text(),
                 self.toolbar.scatter_key_x.currentText(),
                 self.toolbar.scatter_key_y.currentText(),
+                pen=pen,
+                brush=brush,
             )
 
         elif view == "spectra":
@@ -922,7 +932,9 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
                 return
 
             data_file, _, result = current
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 2.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(
+                self.palette().text().color(), 2.0 * self.devicePixelRatio()
+            )
             pen.setCosmetic(True)
 
             regions = result.regions[result.filter_indicies]

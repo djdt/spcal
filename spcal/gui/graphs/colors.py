@@ -1,6 +1,6 @@
-from PySide6 import QtCore, QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 
-COLOR_SCHEMES = {
+COLOR_SCHEMES_LIGHT = {
     "IBM Carbon": [
         QtGui.QColor("#6929c4"),  # Purple 70
         QtGui.QColor("#1192e8"),  # Cyan 50
@@ -70,6 +70,45 @@ COLOR_SCHEMES = {
         QtGui.QColor(204, 121, 167),
     ],
 }
+COLOR_SCHEMES_DARK = {
+    "IBM Carbon": [
+        QtGui.QColor("#8a3ffc"),  # Purple 60
+        QtGui.QColor("#33b1ff"),  # Cyan 40
+        QtGui.QColor("#007d79"),  # Teal 60
+        QtGui.QColor("#ff7eb6"),  # Magenta 40
+        QtGui.QColor("#fa4d56"),  # Red 50
+        QtGui.QColor("#fff1f1"),  # Red 10
+        QtGui.QColor("#6fdc8c"),  # Green 30
+        QtGui.QColor("#4589ff"),  # Blue 50
+        QtGui.QColor("#d12771"),  # Magenta 60
+        QtGui.QColor("#d2a106"),  # Yellow 40
+        QtGui.QColor("#08bdba"),  # Teal 40
+        QtGui.QColor("#bae6ff"),  # Cyan 20
+        QtGui.QColor("#ba4e00"),  # Orange 60
+        QtGui.QColor("#d4bbff"),  # Purple 30
+    ],
+    "Base16": [  # ordered for clarity
+        QtGui.QColor("#ab4642"),  # 08 red
+        QtGui.QColor("#7cafc2"),  # 0d blue
+        QtGui.QColor("#dc9656"),  # 09 orange
+        QtGui.QColor("#a1b56c"),  # 0b green
+        QtGui.QColor("#f7ca88"),  # 0a yellow
+        QtGui.QColor("#ba8baf"),  # 0e magenta
+        QtGui.QColor("#86c1b9"),  # 0c teal
+        QtGui.QColor("#a16946"),  # 0f brown
+        QtGui.QColor("#b8b8b8"),  # 03 grey
+    ],
+    "Okabe Ito": [  # https://jfly.uni-koeln.de/color/
+        QtGui.QColor(255, 255, 255),
+        QtGui.QColor(230, 159, 0),
+        QtGui.QColor(86, 180, 233),
+        QtGui.QColor(0, 158, 115),
+        QtGui.QColor(240, 228, 66),
+        QtGui.QColor(0, 114, 178),
+        QtGui.QColor(213, 94, 0),
+        QtGui.QColor(204, 121, 167),
+    ],
+}
 
 # https://github.com/sjmgarnier/viridisLite/blob/master/data-raw/viridis_map.csv
 VIRIDIS_32 = [
@@ -115,17 +154,28 @@ BRUSH_STYLES = [
 ]
 
 
+def color_schemes() -> dict[str, list[QtGui.QColor]]:
+    app = QtWidgets.QApplication
+    if (
+        app.palette().window().color().lightness()
+        > app.palette().windowText().color().lightness()
+    ):
+        return COLOR_SCHEMES_LIGHT
+    else:
+        return COLOR_SCHEMES_DARK
+
+
 def scheme_icon(
     name: str, width: int = 32, height: int = 32, max_colors: int = 4
 ) -> QtGui.QIcon:
-    if name not in COLOR_SCHEMES:
+    if name not in color_schemes():
         raise ValueError(f"{name} is not a valid color scheme")
     pixmap = QtGui.QPixmap(width, height)
     painter = QtGui.QPainter(pixmap)
     painter.setPen(QtGui.QPen(QtCore.Qt.PenStyle.NoPen))
 
     dx = width // max_colors
-    for i, color in enumerate(COLOR_SCHEMES[name][:max_colors]):
+    for i, color in enumerate(color_schemes()[name][:max_colors]):
         painter.setBrush(QtGui.QBrush(color))
         painter.drawRect(i * dx, 0, dx, height)
 
