@@ -1002,7 +1002,9 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             if len(results) == 0:
                 return
 
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 1.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(
+                self.palette().text().color(), 1.0 * self.devicePixelRatio()
+            )
             pen.setCosmetic(True)
 
             self.graph.histogram.drawResults(
