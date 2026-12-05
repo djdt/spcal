@@ -17,17 +17,17 @@ COLOR_SCHEMES_LIGHT = {
         QtGui.QColor("#8a3800"),  # Orange 70
         QtGui.QColor("#a56eff"),  # Purple 50
     ],
-    "Base16": [  # ordered for clarity
-        QtGui.QColor("#ab4642"),  # 08 red
-        QtGui.QColor("#7cafc2"),  # 0d blue
-        QtGui.QColor("#dc9656"),  # 09 orange
-        QtGui.QColor("#a1b56c"),  # 0b green
-        QtGui.QColor("#f7ca88"),  # 0a yellow
-        QtGui.QColor("#ba8baf"),  # 0e magenta
-        QtGui.QColor("#86c1b9"),  # 0c teal
-        QtGui.QColor("#a16946"),  # 0f brown
-        QtGui.QColor("#b8b8b8"),  # 03 grey
-    ],
+    # "Base16": [  # ordered for clarity
+    #     QtGui.QColor("#ab4642"),  # 08 red
+    #     QtGui.QColor("#7cafc2"),  # 0d blue
+    #     QtGui.QColor("#dc9656"),  # 09 orange
+    #     QtGui.QColor("#a1b56c"),  # 0b green
+    #     QtGui.QColor("#f7ca88"),  # 0a yellow
+    #     QtGui.QColor("#ba8baf"),  # 0e magenta
+    #     QtGui.QColor("#86c1b9"),  # 0c teal
+    #     QtGui.QColor("#a16946"),  # 0f brown
+    #     QtGui.QColor("#b8b8b8"),  # 03 grey
+    # ],
     "ColorBrewer Set1": [
         QtGui.QColor("#e41a1c"),
         QtGui.QColor("#377eb8"),
@@ -87,19 +87,42 @@ COLOR_SCHEMES_DARK = {
         QtGui.QColor("#ba4e00"),  # Orange 60
         QtGui.QColor("#d4bbff"),  # Purple 30
     ],
-    "Base16": [  # ordered for clarity
-        QtGui.QColor("#ab4642"),  # 08 red
-        QtGui.QColor("#7cafc2"),  # 0d blue
-        QtGui.QColor("#dc9656"),  # 09 orange
-        QtGui.QColor("#a1b56c"),  # 0b green
-        QtGui.QColor("#f7ca88"),  # 0a yellow
-        QtGui.QColor("#ba8baf"),  # 0e magenta
-        QtGui.QColor("#86c1b9"),  # 0c teal
-        QtGui.QColor("#a16946"),  # 0f brown
-        QtGui.QColor("#b8b8b8"),  # 03 grey
+    # "Base16": [  # ordered for clarity
+    #     QtGui.QColor("#ab4642"),  # 08 red
+    #     QtGui.QColor("#7cafc2"),  # 0d blue
+    #     QtGui.QColor("#dc9656"),  # 09 orange
+    #     QtGui.QColor("#a1b56c"),  # 0b green
+    #     QtGui.QColor("#f7ca88"),  # 0a yellow
+    #     QtGui.QColor("#ba8baf"),  # 0e magenta
+    #     QtGui.QColor("#86c1b9"),  # 0c teal
+    #     QtGui.QColor("#a16946"),  # 0f brown
+    #     QtGui.QColor("#b8b8b8"),  # 03 grey
+    # ],
+    "Tableau 10": [
+        QtGui.QColor("#1f77b4"),
+        QtGui.QColor("#ff7f0e"),
+        QtGui.QColor("#2ca02c"),
+        QtGui.QColor("#d62728"),
+        QtGui.QColor("#9467bd"),
+        QtGui.QColor("#8c564b"),
+        QtGui.QColor("#e377c2"),
+        QtGui.QColor("#7f7f7f"),
+        QtGui.QColor("#bcbd22"),
+        QtGui.QColor("#17becf"),
+    ],
+    "Tol Light": [
+        QtGui.QColor("#77aadd"),
+        QtGui.QColor("#ee8866"),
+        QtGui.QColor("#eedd88"),
+        QtGui.QColor("#ffaabb"),
+        QtGui.QColor("#99ddff"),
+        QtGui.QColor("#44bb99"),
+        QtGui.QColor("#bbcc33"),
+        # QtGui.QColor("#aaaa00"),  poor contrast
+        QtGui.QColor("#dddddd"),
     ],
     "Okabe Ito": [  # https://jfly.uni-koeln.de/color/
-        QtGui.QColor(255, 255, 255),
+        QtGui.QColor(255, 255, 255),  # black to white
         QtGui.QColor(230, 159, 0),
         QtGui.QColor(86, 180, 233),
         QtGui.QColor(0, 158, 115),
