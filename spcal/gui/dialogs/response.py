@@ -307,27 +307,30 @@ class ResponseDialog(QtWidgets.QDialog):
             colors.append(QtGui.QColor(0, 0, 0))
         return colors
 
-    def currentGraphColorScheme(self) -> str:
-        scheme = str(QtCore.QSettings().value("GraphColorScheme", "System"))
-        if scheme == "System":
-            if (
-                self.palette().window().color().lightness()
-                > self.palette().windowText().color().lightness()
-            ):
-                return "light"
-            else:
-                return "dark"
-        return scheme.lower()
+    def currentColorScheme(self) -> QtCore.Qt.ColorScheme:
+        if (
+            self.palette().window().color().lightness()
+            > self.palette().windowText().color().lightness()
+        ):
+            return QtCore.Qt.ColorScheme.Light
+        else:
+            return QtCore.Qt.ColorScheme.Dark
+
+    def currentGraphColorPalette(self) -> list[QtGui.QColor]:
+        palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
+
+        if palette_name == "Custom":
+            return self.customColors()
+        else:
+            palettes = palettes_for_scheme(self.currentColorScheme())
+            if palette_name not in palettes:
+                palette_name = next(iter(palettes.keys()))
+            return palettes[palette_name]
 
     def updateCalibration(self):
         self.calibration.clear()
 
-        palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
-        scheme = self.currentGraphColorScheme()
-        if palette_name == "Custom":
-            palette = self.customColors()
-        else:
-            palette = palettes_for_scheme(scheme)[palette_name]
+        palette = self.currentGraphColorPalette()
 
         concs = self.concentrations()
         intensities = self.intensities()
