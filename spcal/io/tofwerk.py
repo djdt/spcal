@@ -8,7 +8,6 @@ from pathlib import Path
 import h5py
 import h5py._hl.files
 import numpy as np
-import numpy.lib.recfunctions as rfn
 
 logger = logging.getLogger()
 
@@ -172,7 +171,7 @@ def read_tofwerk_file(
     with h5py.File(path) as h5:
         if "PeakData" in h5["PeakData"] and integration != "force":
             peak_data: np.ndarray = h5["PeakData"]["PeakData"][:max_size]
-        elif "ToFData" in h5["FullSpectra"]:
+        elif "TofData" in h5["FullSpectra"]:
             if integration == "warn":
                 logger.warning(
                     f"PeakData missing from TOFWERK file {path.stem}, integrating"
