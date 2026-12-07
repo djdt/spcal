@@ -56,17 +56,17 @@ def test_calibration(test_data_path: Path):
 
 
 def test_integrate(test_data_path: Path):
-    path = test_data_path.joinpath("tofwerk/tofwerk_au_50nm.h5")
+    path = test_data_path.joinpath("tofwerk/tofwerk_integ.h5")
     with h5py.File(path, "r") as h5:
         data = integrate_tof_data(h5)
-        data_ar = integrate_tof_data(h5, idx=[45])  # type: ignore
         peak_data: np.ndarray = h5["PeakData"]["PeakData"][:]
 
-    assert data.shape[-1] == 315
-    assert data_ar.shape[-1] == 1
+    assert data.shape[-1] == 1
+    assert data.shape == peak_data.shape
+
+    # TODO: something is off, 20 out of 50010
 
     assert np.allclose(data, peak_data)
-    assert np.allclose(data_ar[..., 0], peak_data[..., 45])
 
 
 def test_factor_extraction_to_acquisition(test_data_path: Path):

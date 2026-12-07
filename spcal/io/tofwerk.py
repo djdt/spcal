@@ -56,7 +56,7 @@ def calibrate_mass_to_index(
     """Calibrate mass / charge to sample indicies.
 
     Args:
-        indices: array of sample incidies
+        masses: array of masses
         mode: mode from `/FullSpectra/MassCalibMode`
         ps: coefficients from `/FullSpectra/MassCalibration p_`
 
