@@ -236,7 +236,7 @@ class SinglePlotItem(pyqtgraph.PlotItem):
             offset=(-10, 10),
             verSpacing=0,
             colCount=1,
-            labelTextColor=self.palette().text().color(),
+            labelTextColor=self.xaxis.pen().color(),
         )
 
         if font is None:  # pragma: no cover, trivial

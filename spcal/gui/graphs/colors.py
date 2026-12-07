@@ -1,137 +1,101 @@
 from PySide6 import QtCore, QtGui, QtWidgets
 
-COLOR_SCHEMES_LIGHT = {
-    "IBM Carbon": [
-        QtGui.QColor("#6929c4"),  # Purple 70
-        QtGui.QColor("#1192e8"),  # Cyan 50
-        QtGui.QColor("#005d5d"),  # Teal 70
-        QtGui.QColor("#9f1853"),  # Magenta 70
-        QtGui.QColor("#fa4d56"),  # Red 50
-        QtGui.QColor("#570408"),  # Red 90
-        QtGui.QColor("#198038"),  # Green 60
-        QtGui.QColor("#002d9c"),  # Blue 80
-        QtGui.QColor("#ee538b"),  # Magenta 50
-        QtGui.QColor("#b26800"),  # Yellow 50
-        QtGui.QColor("#009d9a"),  # Teal 50
-        QtGui.QColor("#012749"),  # Cyan 90
-        QtGui.QColor("#8a3800"),  # Orange 70
-        QtGui.QColor("#a56eff"),  # Purple 50
-    ],
-    # "Base16": [  # ordered for clarity
-    #     QtGui.QColor("#ab4642"),  # 08 red
-    #     QtGui.QColor("#7cafc2"),  # 0d blue
-    #     QtGui.QColor("#dc9656"),  # 09 orange
-    #     QtGui.QColor("#a1b56c"),  # 0b green
-    #     QtGui.QColor("#f7ca88"),  # 0a yellow
-    #     QtGui.QColor("#ba8baf"),  # 0e magenta
-    #     QtGui.QColor("#86c1b9"),  # 0c teal
-    #     QtGui.QColor("#a16946"),  # 0f brown
-    #     QtGui.QColor("#b8b8b8"),  # 03 grey
-    # ],
-    "ColorBrewer Set1": [
-        QtGui.QColor("#e41a1c"),
-        QtGui.QColor("#377eb8"),
-        QtGui.QColor("#4daf4a"),
-        QtGui.QColor("#984ea3"),
-        QtGui.QColor("#ff7f00"),
-        QtGui.QColor("#ffff33"),
-        QtGui.QColor("#a65628"),
-        QtGui.QColor("#f781bf"),
-    ],
-    "Tableau 10": [
-        QtGui.QColor("#1f77b4"),
-        QtGui.QColor("#ff7f0e"),
-        QtGui.QColor("#2ca02c"),
-        QtGui.QColor("#d62728"),
-        QtGui.QColor("#9467bd"),
-        QtGui.QColor("#8c564b"),
-        QtGui.QColor("#e377c2"),
-        QtGui.QColor("#7f7f7f"),
-        QtGui.QColor("#bcbd22"),
-        QtGui.QColor("#17becf"),
-    ],
-    "Tol Bright": [  # https://cran.r-project.org/web/packages/khroma/vignettes/tol.html
-        QtGui.QColor("#4477aa"),
-        QtGui.QColor("#ee6677"),
-        QtGui.QColor("#228833"),
-        QtGui.QColor("#ccbb44"),
-        QtGui.QColor("#66ccee"),
-        QtGui.QColor("#aa3377"),
-        QtGui.QColor("#bbbbbb"),
-    ],
-    "Okabe Ito": [  # https://jfly.uni-koeln.de/color/
-        QtGui.QColor(0, 0, 0),
-        QtGui.QColor(230, 159, 0),
-        QtGui.QColor(86, 180, 233),
-        QtGui.QColor(0, 158, 115),
-        QtGui.QColor(240, 228, 66),
-        QtGui.QColor(0, 114, 178),
-        QtGui.QColor(213, 94, 0),
-        QtGui.QColor(204, 121, 167),
-    ],
-}
-COLOR_SCHEMES_DARK = {
-    "IBM Carbon": [
-        QtGui.QColor("#8a3ffc"),  # Purple 60
-        QtGui.QColor("#33b1ff"),  # Cyan 40
-        QtGui.QColor("#007d79"),  # Teal 60
-        QtGui.QColor("#ff7eb6"),  # Magenta 40
-        QtGui.QColor("#fa4d56"),  # Red 50
-        QtGui.QColor("#fff1f1"),  # Red 10
-        QtGui.QColor("#6fdc8c"),  # Green 30
-        QtGui.QColor("#4589ff"),  # Blue 50
-        QtGui.QColor("#d12771"),  # Magenta 60
-        QtGui.QColor("#d2a106"),  # Yellow 40
-        QtGui.QColor("#08bdba"),  # Teal 40
-        QtGui.QColor("#bae6ff"),  # Cyan 20
-        QtGui.QColor("#ba4e00"),  # Orange 60
-        QtGui.QColor("#d4bbff"),  # Purple 30
-    ],
-    # "Base16": [  # ordered for clarity
-    #     QtGui.QColor("#ab4642"),  # 08 red
-    #     QtGui.QColor("#7cafc2"),  # 0d blue
-    #     QtGui.QColor("#dc9656"),  # 09 orange
-    #     QtGui.QColor("#a1b56c"),  # 0b green
-    #     QtGui.QColor("#f7ca88"),  # 0a yellow
-    #     QtGui.QColor("#ba8baf"),  # 0e magenta
-    #     QtGui.QColor("#86c1b9"),  # 0c teal
-    #     QtGui.QColor("#a16946"),  # 0f brown
-    #     QtGui.QColor("#b8b8b8"),  # 03 grey
-    # ],
-    "Tableau 10": [
-        QtGui.QColor("#1f77b4"),
-        QtGui.QColor("#ff7f0e"),
-        QtGui.QColor("#2ca02c"),
-        QtGui.QColor("#d62728"),
-        QtGui.QColor("#9467bd"),
-        QtGui.QColor("#8c564b"),
-        QtGui.QColor("#e377c2"),
-        QtGui.QColor("#7f7f7f"),
-        QtGui.QColor("#bcbd22"),
-        QtGui.QColor("#17becf"),
-    ],
-    "Tol Light": [
-        QtGui.QColor("#77aadd"),
-        QtGui.QColor("#ee8866"),
-        QtGui.QColor("#eedd88"),
-        QtGui.QColor("#ffaabb"),
-        QtGui.QColor("#99ddff"),
-        QtGui.QColor("#44bb99"),
-        QtGui.QColor("#bbcc33"),
-        # QtGui.QColor("#aaaa00"),  poor contrast
-        QtGui.QColor("#dddddd"),
-    ],
-    "Okabe Ito": [  # https://jfly.uni-koeln.de/color/
-        QtGui.QColor(255, 255, 255),  # black to white
-        QtGui.QColor(230, 159, 0),
-        QtGui.QColor(86, 180, 233),
-        QtGui.QColor(0, 158, 115),
-        QtGui.QColor(240, 228, 66),
-        QtGui.QColor(0, 114, 178),
-        QtGui.QColor(213, 94, 0),
-        QtGui.QColor(204, 121, 167),
-    ],
-}
+IBM_CARBON_LIGHT = [
+    QtGui.QColor("#6929c4"),  # Purple 70
+    QtGui.QColor("#1192e8"),  # Cyan 50
+    QtGui.QColor("#005d5d"),  # Teal 70
+    QtGui.QColor("#9f1853"),  # Magenta 70
+    QtGui.QColor("#fa4d56"),  # Red 50
+    QtGui.QColor("#570408"),  # Red 90
+    QtGui.QColor("#198038"),  # Green 60
+    QtGui.QColor("#002d9c"),  # Blue 80
+    QtGui.QColor("#ee538b"),  # Magenta 50
+    QtGui.QColor("#b26800"),  # Yellow 50
+    QtGui.QColor("#009d9a"),  # Teal 50
+    QtGui.QColor("#012749"),  # Cyan 90
+    QtGui.QColor("#8a3800"),  # Orange 70
+    QtGui.QColor("#a56eff"),  # Purple 50
+]
+IBM_CARBON_DARK = [
+    QtGui.QColor("#8a3ffc"),  # Purple 60
+    QtGui.QColor("#33b1ff"),  # Cyan 40
+    QtGui.QColor("#007d79"),  # Teal 60
+    QtGui.QColor("#ff7eb6"),  # Magenta 40
+    QtGui.QColor("#fa4d56"),  # Red 50
+    QtGui.QColor("#fff1f1"),  # Red 10
+    QtGui.QColor("#6fdc8c"),  # Green 30
+    QtGui.QColor("#4589ff"),  # Blue 50
+    QtGui.QColor("#d12771"),  # Magenta 60
+    QtGui.QColor("#d2a106"),  # Yellow 40
+    QtGui.QColor("#08bdba"),  # Teal 40
+    QtGui.QColor("#bae6ff"),  # Cyan 20
+    QtGui.QColor("#ba4e00"),  # Orange 60
+    QtGui.QColor("#d4bbff"),  # Purple 30
+]
+COLORBREWER_SET1 = [
+    QtGui.QColor("#e41a1c"),
+    QtGui.QColor("#377eb8"),
+    QtGui.QColor("#4daf4a"),
+    QtGui.QColor("#984ea3"),
+    QtGui.QColor("#ff7f00"),
+    QtGui.QColor("#ffff33"),
+    QtGui.QColor("#a65628"),
+    QtGui.QColor("#f781bf"),
+]
+COLORBREWER_SET2 = [
+    QtGui.QColor("#66c2a5"),
+    QtGui.QColor("#fc8d62"),
+    QtGui.QColor("#8da0cb"),
+    QtGui.QColor("#e78ac3"),
+    QtGui.QColor("#a6d854"),
+    QtGui.QColor("#ffd92f"),
+]
+
+TABLEAU_10 = [
+    QtGui.QColor("#1f77b4"),
+    QtGui.QColor("#ff7f0e"),
+    QtGui.QColor("#2ca02c"),
+    QtGui.QColor("#d62728"),
+    QtGui.QColor("#9467bd"),
+    QtGui.QColor("#8c564b"),
+    QtGui.QColor("#e377c2"),
+    QtGui.QColor("#7f7f7f"),
+    QtGui.QColor("#bcbd22"),
+    QtGui.QColor("#17becf"),
+]
+
+TOL_BRIGHT = [  # https://cran.r-project.org/web/packages/khroma/vignettes/tol.html
+    QtGui.QColor("#4477aa"),
+    QtGui.QColor("#ee6677"),
+    QtGui.QColor("#228833"),
+    QtGui.QColor("#ccbb44"),
+    QtGui.QColor("#66ccee"),
+    QtGui.QColor("#aa3377"),
+    QtGui.QColor("#bbbbbb"),
+]
+
+TOL_LIGHT = [
+    QtGui.QColor("#77aadd"),
+    QtGui.QColor("#ee8866"),
+    QtGui.QColor("#eedd88"),
+    QtGui.QColor("#ffaabb"),
+    QtGui.QColor("#99ddff"),
+    QtGui.QColor("#44bb99"),
+    QtGui.QColor("#bbcc33"),
+    # QtGui.QColor("#aaaa00"),  poor contrast
+    QtGui.QColor("#dddddd"),
+]
+
+OKABE_ITO = [  # https://jfly.uni-koeln.de/color/
+    QtGui.QColor(0, 0, 0),
+    QtGui.QColor(230, 159, 0),
+    QtGui.QColor(86, 180, 233),
+    QtGui.QColor(0, 158, 115),
+    QtGui.QColor(240, 228, 66),
+    QtGui.QColor(0, 114, 178),
+    QtGui.QColor(213, 94, 0),
+    QtGui.QColor(204, 121, 167),
+]
 
 # https://github.com/sjmgarnier/viridisLite/blob/master/data-raw/viridis_map.csv
 VIRIDIS_32 = [
@@ -177,28 +141,40 @@ BRUSH_STYLES = [
 ]
 
 
-def color_schemes() -> dict[str, list[QtGui.QColor]]:
-    app = QtWidgets.QApplication
-    if (
-        app.palette().window().color().lightness()
-        > app.palette().windowText().color().lightness()
-    ):
-        return COLOR_SCHEMES_LIGHT
+def palettes_for_scheme(
+    scheme: str | QtCore.Qt.ColorScheme,
+) -> dict[str, list[QtGui.QColor]]:
+    if scheme == QtCore.Qt.ColorScheme.Light or scheme == "light":
+        return {
+            "IBM Carbon": IBM_CARBON_LIGHT,
+            "Color Brewer": COLORBREWER_SET1,
+            "Tol": TOL_BRIGHT,
+            "Okabe Ito": OKABE_ITO,
+        }
     else:
-        return COLOR_SCHEMES_DARK
+        return {
+            "IBM Carbon": IBM_CARBON_DARK,
+            "Color Brewer": COLORBREWER_SET2,
+            "Tol": TOL_LIGHT,
+            "Okabe Ito": OKABE_ITO,
+        }
 
 
-def scheme_icon(
-    name: str, width: int = 32, height: int = 32, max_colors: int = 4
+def icon_for_color_palette(
+    name: str,
+    scheme: str | QtCore.Qt.ColorScheme,
+    width: int = 32,
+    height: int = 32,
+    max_colors: int = 4,
 ) -> QtGui.QIcon:
-    if name not in color_schemes():
+    if name not in palettes_for_scheme(scheme):
         raise ValueError(f"{name} is not a valid color scheme")
     pixmap = QtGui.QPixmap(width, height)
     painter = QtGui.QPainter(pixmap)
     painter.setPen(QtGui.QPen(QtCore.Qt.PenStyle.NoPen))
 
     dx = width // max_colors
-    for i, color in enumerate(color_schemes()[name][:max_colors]):
+    for i, color in enumerate(palettes_for_scheme(scheme)[name][:max_colors]):
         painter.setBrush(QtGui.QBrush(color))
         painter.drawRect(i * dx, 0, dx, height)
 

@@ -9,7 +9,7 @@ from spcal.calc import weighted_linreg
 from spcal.datafile import SPCalDataFile
 from spcal.gui.dialogs.io.base import ImportDialogBase
 from spcal.gui.graphs.calibration import CalibrationView
-from spcal.gui.graphs.colors import color_schemes
+from spcal.gui.graphs.colors import palettes_for_scheme
 from spcal.gui.graphs.particle import ParticleView
 from spcal.gui.io import (
     get_import_dialog_for_path,
@@ -307,14 +307,27 @@ class ResponseDialog(QtWidgets.QDialog):
             colors.append(QtGui.QColor(0, 0, 0))
         return colors
 
+    def currentGraphColorScheme(self) -> str:
+        scheme = str(QtCore.QSettings().value("GraphColorScheme", "System"))
+        if scheme == "System":
+            if (
+                self.palette().window().color().lightness()
+                > self.palette().windowText().color().lightness()
+            ):
+                return "light"
+            else:
+                return "dark"
+        return scheme.lower()
+
     def updateCalibration(self):
         self.calibration.clear()
 
-        scheme_name = str(QtCore.QSettings().value("colorscheme", "IBM Carbon"))
-        if scheme_name == "Custom":
-            scheme = self.customColors()
+        palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
+        scheme = self.currentGraphColorScheme()
+        if palette_name == "Custom":
+            palette = self.customColors()
         else:
-            scheme = color_schemes()[scheme_name]
+            palette = palettes_for_scheme(scheme)[palette_name]
 
         concs = self.concentrations()
         intensities = self.intensities()
@@ -330,13 +343,13 @@ class ResponseDialog(QtWidgets.QDialog):
                 x = np.concatenate(([0.0], x))
                 y = np.concatenate(([0.0], y))
 
-            brush = QtGui.QBrush(scheme[i % len(scheme)])
+            brush = QtGui.QBrush(palette[i % len(palette)])
 
             self.calibration.plot.drawScatter(
                 x, y, size=6.0 * self.devicePixelRatio(), brush=brush, name=str(isotope)
             )
 
-            pen = QtGui.QPen(scheme[i % len(scheme)], 1.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(palette[i % len(palette)], 1.0 * self.devicePixelRatio())
             pen.setCosmetic(True)
             self.calibration.drawTrendline(x, y, pen=pen)
 

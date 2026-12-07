@@ -239,7 +239,10 @@ class ParticleView(SinglePlotGraphicsView):
             )
 
         if self.plot.legend is not None:
-            legend = ParticleItemSample(self.font(), curve, scatter, [lod, mu])
+            pen = QtGui.QPen(self.palette().text(), 1.0)
+            pen.setCosmetic(True)
+
+            legend = ParticleItemSample(self.font(), curve, scatter, [lod, mu], pen=pen)
             self.plot.legend.addItem(legend, label)
 
         self.setDataLimits(xMin=0.0, xMax=1.0)

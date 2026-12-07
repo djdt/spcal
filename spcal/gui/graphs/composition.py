@@ -195,7 +195,7 @@ class CompositionView(SinglePlotGraphicsView):
         if self.plot.legend is not None:
             for result, brush in zip(results, brushes):
                 # a dirty hack because it crashes otherwise
-                item = FontScaledItemSample(self.font(), None, brush=brush)  # type: ignore
+                item = FontScaledItemSample(self.font(), None, pen=pen, brush=brush)  # type: ignore
                 item.item = item
                 self.plot.legend.addItem(item, str(result.isotope))
 

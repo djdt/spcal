@@ -114,13 +114,15 @@ def main(argv: list[str] | None = None) -> int:
     if app.platformName() == "windows" and "-style" not in args.qtargs:
         app.setStyle("fusion")
 
-    if args.scheme is not None:
-        if args.scheme == "light":
-            app.styleHints().setColorScheme(QtCore.Qt.ColorScheme.Light)
-        elif args.scheme == "dark":
-            app.styleHints().setColorScheme(QtCore.Qt.ColorScheme.Dark)
-        else:
-            raise ValueError("scheme must be 'light' or 'dark'")
+    saved_scheme = str(QtCore.QSettings().value("ColorScheme", "System"))
+
+    if args.scheme == "light" or saved_scheme.lower() == "light":
+        app.styleHints().setColorScheme(QtCore.Qt.ColorScheme.Light)
+    elif args.scheme == "dark" or saved_scheme.lower() == "dark":
+        app.styleHints().setColorScheme(QtCore.Qt.ColorScheme.Dark)
+    elif args.scheme is not None:
+        raise ValueError("scheme must be 'light' or 'dark'")
+
     app.setPalette(app.style().standardPalette())
 
     if (
