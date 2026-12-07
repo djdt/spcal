@@ -567,7 +567,7 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         menuview = self.menuBar().addMenu("&View")
 
         menu_scheme = menuview.addMenu("Color Scheme")
-        menu_scheme.setIcon(QtGui.QIcon.fromTheme("backgroundtool"))
+        menu_scheme.setIcon(QtGui.QIcon.fromTheme("draw-brush"))
         menu_scheme.setToolTip(
             "Set the color scheme (light, dark) used in SPCal, restart required."
         )
