@@ -2,12 +2,15 @@
 # Copyright 2023 Thomas Lockwood
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import logging
 from pathlib import Path
 
 import h5py
 import h5py._hl.files
 import numpy as np
 import numpy.lib.recfunctions as rfn
+
+logger = logging.getLogger()
 
 
 def is_tofwerk_file(path: Path) -> bool:
@@ -143,40 +146,66 @@ def integrate_tof_data(
 
 
 def read_tofwerk_file(
-    path: Path | str, idx: np.ndarray | None = None
-) -> tuple[np.ndarray, np.ndarray, float]:
+    path: Path | str,
+    idx: np.ndarray | None = None,
+    max_size: int | None = None,
+    integration: str = "warn",
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
     """Reads a TOFWERK TofDaq .hdf and returns peak data and peak info.
 
     Args:
         path: path to .hdf archive
         idx: limit extraction to these idx
+        max_size: read only this many acquistions
+        integration: control re-integration, ('force', 'warn', 'raise')
 
     Returns:
-        structured array of peak data in ions / acquisition
-        information from the PeakTable
-        dwelltime
+        array of signals, possibly re-integrated
+        array of data in PeakTable
+        array of acquisition times
+        dict of top level attributes
+
     """
-    path = Path(path)
+    if isinstance(path, str):  # pragma: no cover, trivial
+        path = Path(path)
 
-    with h5py.File(path, "r") as h5:
-        if idx is None:
-            idx = np.arange(h5["PeakData"]["PeakTable"].shape[0])
-        idx = np.asarray(idx)
+    with h5py.File(path) as h5:
+        if "PeakData" in h5["PeakData"] and integration != "force":
+            peak_data: np.ndarray = h5["PeakData"]["PeakData"][:max_size]
+        elif "ToFData" in h5["FullSpectra"]:
+            if integration == "warn":
+                logger.warning(
+                    f"PeakData missing from TOFWERK file {path.stem}, integrating"
+                )
+            elif integration == "raise":
+                raise ValueError(f"PeakData missing from TOFWERK file {path.stem}")
+            peak_data = integrate_tof_data(h5)[:max_size]
+        else:  # pragma: no cover
+            raise ValueError(
+                f"PeakData and ToFData are missing, {path.stem} is an invalid file"
+            )
 
-        if "PeakData" in h5["PeakData"]:
-            data = h5["PeakData"]["PeakData"][..., idx]
-        else:  # pragma: no cover, covered above
-            data = integrate_tof_data(h5, idx=idx)
+        peak_data = np.reshape(peak_data, (-1, peak_data.shape[-1]))
+        peak_data *= factor_extraction_to_acquisition(h5)
 
-        data *= factor_extraction_to_acquisition(h5)
-        info = h5["PeakData"]["PeakTable"][idx]
-        dwell = (
-            float(h5["TimingData"].attrs["TofPeriod"][0])
-            * 1e-9
-            * factor_extraction_to_acquisition(h5)
-        )
+        peak_table: np.ndarray = h5["PeakData"]["PeakTable"][:]
 
-    names = [x.decode() for x in info["label"]]
-    data = rfn.unstructured_to_structured(data.reshape(-1, data.shape[-1]), names=names)
+        time_per_buf: float = h5["TimingData"].attrs["BlockPeriod"][0]
+        times: np.ndarray = h5["TimingData"]["BufTimes"][:max_size]
+        times = (
+            times[:, :, None]
+            + np.linspace(
+                0.0, time_per_buf * 1e-9, h5.attrs["NbrSegments"][0], endpoint=False
+            )[None, None, :]
+        ).ravel()
 
-    return data, info, dwell
+        attrs = {
+            key: val.decode() if isinstance(val, bytes) else str(val)
+            for key, val in h5.attrs.items()
+        }
+
+    if idx is not None:
+        peak_data = peak_data[idx]
+        peak_table = peak_table[idx]
+
+    return peak_data, peak_table, times, attrs
