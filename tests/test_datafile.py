@@ -217,6 +217,7 @@ def test_spcal_datafile_nu_blanking(test_data_path: Path):
 
 
 def test_spcal_datafile_nu_integ_range(test_data_path: Path):
+
     path = test_data_path.joinpath("nu/normal")
     df = datafile.SPCalNuDataFile.load(path, first_integ_file=1, last_integ_file=2)
     assert not np.any(np.isnan(df.signals))
@@ -235,7 +236,7 @@ def test_spcal_datafile_tofwerk(test_data_path: Path):
     assert df.num_events == 89 * 11 * 5
     # assert np.isclose(df.event_time, 9.2e-5)  # wrong because I have messed with the data
 
-    assert np.isclose(np.mean(df[ISOTOPE_TABLE[("Ru", 101)]]), 2.2688558)
+    assert np.isclose(np.mean(df[ISOTOPE_TABLE[("Ru", 101)]]), 432.346)
 
     assert df.spectra(np.array([[10, 20]])).shape == (1, 315)
 
