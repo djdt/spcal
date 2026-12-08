@@ -658,8 +658,8 @@ def test_graph_image_export_particle(
     assert options[0] == view.viewport().size()
     assert options[1] == 96
     assert options[2] == view.font()
-    assert options[3] == QtGui.QColor(QtCore.Qt.GlobalColor.black)
-    assert options[4] == QtGui.QColor(QtCore.Qt.GlobalColor.white)
+    assert options[3] == QtWidgets.QApplication.palette().text().color()
+    assert options[4] == QtWidgets.QApplication.palette().base().color()
 
     view.setDefaultImageExportOptions(
         QtCore.QSize(1800, 1200),
