@@ -128,7 +128,7 @@ def integrate_tof_data(
     upper = calibrate_mass_to_index(
         peak_table["upper integration limit"][idx], mode, ps
     )
-    indicies = np.stack((lower, upper + 1), axis=1)
+    indicies = np.stack((lower - 1, upper), axis=1)
 
     peaks = np.empty((*tof_data.shape[:-1], lower.size), dtype=np.float32)
     # This is slow since we need to acces many GB of info.
