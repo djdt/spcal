@@ -615,9 +615,9 @@ def test_select_isotope_dialog(
         test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
     )
     df.selected_isotopes = [
-        ISOTOPE_TABLE[("Ag", 107)],
-        ISOTOPE_TABLE[("Ag", 109)],
-        ISOTOPE_TABLE[("Au", 197)],
+        ISOTOPE_TABLE[("S", 32)],
+        ISOTOPE_TABLE[("Ru", 102)],
+        ISOTOPE_TABLE[("Ru", 104)],
     ]
     dlg = SelectIsotopesDialog(df, default_method)
     qtbot.addWidget(dlg)
@@ -657,9 +657,10 @@ def test_select_isotope_dialog_expr_sums(
         test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
     )
     df.selected_isotopes = [
-        ISOTOPE_TABLE[("Ag", 107)],
-        ISOTOPE_TABLE[("Ag", 109)],
-        ISOTOPE_TABLE[("Au", 197)],
+        ISOTOPE_TABLE[("S", 32)],
+        ISOTOPE_TABLE[("Ru", 101)],
+        ISOTOPE_TABLE[("Ru", 102)],
+        ISOTOPE_TABLE[("Ru", 104)],
     ]
     dlg = SelectIsotopesDialog(df, default_method)
     qtbot.addWidget(dlg)
@@ -676,9 +677,9 @@ def test_select_isotope_dialog_expr_sums(
     ):
         dlg.accept()
 
-    # expression takes Ag107,109
+    # expression takes Ru
     assert len(df.selected_isotopes) == 1
-    assert df.selected_isotopes[0] == ISOTOPE_TABLE[("Au", 197)]
+    assert df.selected_isotopes[0] == ISOTOPE_TABLE[("S", 32)]
 
 
 def test_select_isotope_screening_dialog(qtbot: QtBot):

@@ -231,15 +231,13 @@ def test_import_dialog_nu_screening(
 
 def test_import_dialog_tofwerk(test_data_path: Path, qtbot: QtBot):
     def check_data(data_file: SPCalTOFWERKDataFile):
-        if str(data_file.selected_isotopes[0]) != "107Ag":
+        if str(data_file.selected_isotopes[0]) != "32S":
             return False
-        if str(data_file.selected_isotopes[1]) != "197Au":
+        if str(data_file.selected_isotopes[1]) != "101Ru":
             return False
-        if data_file.num_events != 4895:
+        if data_file.num_events != 110000:
             return False
-        if data_file.event_time != 0.0184:  # wrong but ok for test
-            return False
-        return True
+        return data_file.event_time == 92e-6
 
     path = test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
     dlg = TofwerkImportDialog(path)
@@ -247,42 +245,15 @@ def test_import_dialog_tofwerk(test_data_path: Path, qtbot: QtBot):
     with qtbot.wait_exposed(dlg):
         dlg.open()
 
-    for symbol in [
-        "He",
-        "F",
-        "Ne",
-        "Tc",
-        "Po",
-        "At",
-        "Fr",
-        "Hs",
-        "Pm",
-        "Ac",
-        "Pa",
-        "Np",
-    ]:
+    for symbol in ["He", "F", "Ne", "P", "Cl", "Sc", "Tc", "Rh", "U"]:
         assert not dlg.table.buttons[symbol].isEnabled()
-    for symbol in [
-        "Li",
-        "O",
-        "Na",
-        "Mo",
-        "Ru",
-        "Bi",
-        "Rn",
-        "La",
-        "Nd",
-        "Sm",
-        "Lu",
-        "Th",
-        "U",
-    ]:
+    for symbol in ["S", "Ar", "K", "Ca", "Ru"]:
         assert dlg.table.buttons[symbol].isEnabled()
 
     assert not dlg.isComplete()
 
-    qtbot.mouseClick(dlg.table.buttons["Au"], QtCore.Qt.MouseButton.LeftButton)
-    qtbot.mouseClick(dlg.table.buttons["Ag"], QtCore.Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(dlg.table.buttons["S"], QtCore.Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(dlg.table.buttons["Ru"], QtCore.Qt.MouseButton.LeftButton)
 
     with qtbot.wait_signal(dlg.dataImported, check_params_cb=check_data, timeout=100):
         dlg.accept()
@@ -298,21 +269,21 @@ def test_import_dialog_tofwerk_expr_sums(test_data_path: Path, qtbot: QtBot):
     with qtbot.wait_exposed(dlg):
         dlg.open()
 
-    qtbot.mouseClick(dlg.table.buttons["Au"], QtCore.Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(dlg.table.buttons["S"], QtCore.Qt.MouseButton.LeftButton)
     qtbot.mouseClick(
-        dlg.table.buttons["Ag"],
+        dlg.table.buttons["Ru"],
         QtCore.Qt.MouseButton.LeftButton,
         QtCore.Qt.KeyboardModifier.ShiftModifier,
     )
-    qtbot.keyRelease(dlg.table.buttons["Ag"], QtCore.Qt.Key.Key_Shift)
+    qtbot.keyRelease(dlg.table.buttons["Ru"], QtCore.Qt.Key.Key_Shift)
 
-    assert len(dlg.table.selectedIsotopes()) == 3
+    assert len(dlg.table.selectedIsotopes()) == 6
 
     dlg.check_sums.setChecked(True)
 
     with qtbot.wait_signal(
         dlg.expressionsAdded,
-        check_params_cb=lambda exprs: exprs[0].name == "ΣAg",
+        check_params_cb=lambda exprs: exprs[0].name == "ΣRu",
         timeout=100,
     ):
         dlg.accept()
@@ -328,6 +299,6 @@ def test_import_dialog_tofwerk_screening(
         dlg.open()
 
     dlg.screening_method = default_method
-    dlg.screenDataFile(100, 1000, True)
+    dlg.screenDataFile(100, 100000, True)
 
     assert dlg.table.selectedIsotopes() == [ISOTOPE_TABLE[("Ru", 101)]]

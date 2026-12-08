@@ -229,21 +229,21 @@ def test_spcal_datafile_tofwerk(test_data_path: Path):
     path = test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
     df = datafile.SPCalTOFWERKDataFile.load(path)
 
-    assert df.signals.shape[-1] == 315
-    assert df.masses.shape[0] == 315
-    assert len(df.isotopes) == 278  # ions are removed
+    assert df.signals.shape[-1] == 7
+    assert df.masses.shape[0] == 7
+    # assert len(df.isotopes) == 7  # ions are removed
 
-    assert df.num_events == 89 * 11 * 5
-    # assert np.isclose(df.event_time, 9.2e-5)  # wrong because I have messed with the data
+    assert df.num_events == 110000
+    assert np.isclose(df.event_time, 9.2e-5)
 
-    assert np.isclose(np.mean(df[ISOTOPE_TABLE[("Ru", 101)]]), 432.346)
+    assert np.isclose(np.mean(df[ISOTOPE_TABLE[("Ru", 104)]]), 4.40449)
 
-    assert df.spectra(np.array([[10, 20]])).shape == (1, 315)
+    assert df.spectra(np.array([[10, 20]])).shape == (1, 7)
 
     info = df.information()
     assert info["DataFile"]["format"] == "tofwerk"
-    # assert info["DataFile"]["event time"] == "18400 µs"
-    assert info["DataFile"]["number events"] == "4895"
-    assert info["DataFile"]["number isotopes"] == "278"
+    assert info["DataFile"]["event time"] == "92 µs"
+    assert info["DataFile"]["number events"] == "110000"
+    assert info["DataFile"]["number isotopes"] == "7"
 
     assert "HDF5" in info
