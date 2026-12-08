@@ -79,7 +79,7 @@ def test_factor_extraction_to_acquisition(test_data_path: Path):
 
 def test_read_tofwerk_file_au(test_data_path: Path):
     path = test_data_path.joinpath("tofwerk/tofwerk_integ.h5")
-    signals, peak_table, times, attrs = read_tofwerk_file(path)
+    signals, peak_table, times, _ = read_tofwerk_file(path)
 
     assert len(peak_table) == 1
     assert peak_table["label"][-1] == b"[197Au]+"
