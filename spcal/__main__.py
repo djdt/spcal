@@ -82,6 +82,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--nohook", action="store_true", help="don't install the execption hook"
     )
     parser.add_argument(
+        "--scheme",
+        choices=("light", "dark"),
+        help="force SPCal to use a light or dark theme",
+    )
+    parser.add_argument(
         "qtargs", nargs=argparse.REMAINDER, help="arguments to pass to Qt"
     )
     args = parser.parse_args(argv)
@@ -106,20 +111,29 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationVersion(importlib.metadata.version("spcal"))
     app.setWindowIcon(QtGui.QIcon(str(files("spcal.resources").joinpath("app.ico"))))
 
-    # Set the icon theme
-    scheme = app.styleHints().colorScheme()
-    if scheme == QtCore.Qt.ColorScheme.Unknown:
-        if (
-            app.palette().window().color().lightness()
-            > app.palette().windowText().color().lightness()
-        ):
-            scheme = QtCore.Qt.ColorScheme.Light
-        else:
-            scheme = QtCore.Qt.ColorScheme.Dark
-
     if app.platformName() == "windows" and "-style" not in args.qtargs:
         app.setStyle("fusion")
 
+    saved_scheme = str(QtCore.QSettings().value("ColorScheme", "System"))
+
+    if args.scheme == "light" or saved_scheme.lower() == "light":
+        app.styleHints().setColorScheme(QtCore.Qt.ColorScheme.Light)
+    elif args.scheme == "dark" or saved_scheme.lower() == "dark":
+        app.styleHints().setColorScheme(QtCore.Qt.ColorScheme.Dark)
+    elif args.scheme is not None:
+        raise ValueError("scheme must be 'light' or 'dark'")
+
+    app.setPalette(app.style().standardPalette())
+
+    if (
+        app.palette().window().color().lightness()
+        > app.palette().windowText().color().lightness()
+    ):
+        scheme = QtCore.Qt.ColorScheme.Light
+    else:
+        scheme = QtCore.Qt.ColorScheme.Dark
+
+    # Set the icon theme
     if scheme == QtCore.Qt.ColorScheme.Dark:
         QtGui.QIcon.setThemeName("spcal-dark")
     else:

@@ -12,14 +12,19 @@ class ExclusionRegion(pyqtgraph.LinearRegionItem):
     requestRemoval = QtCore.Signal()
 
     def __init__(
-        self, start: float, end: float, region_type: str = "file", tooltip: str = ""
+        self,
+        start: float,
+        end: float,
+        color: QtGui.QColor,
+        region_type: str = "file",
+        tooltip: str = "",
     ):
         if region_type == "global":
-            brush = QtGui.QBrush(QtCore.Qt.BrushStyle.DiagCrossPattern)
+            brush = QtGui.QBrush(color, QtCore.Qt.BrushStyle.DiagCrossPattern)
         elif region_type == "file":
-            brush = QtGui.QBrush(QtCore.Qt.BrushStyle.FDiagPattern)
+            brush = QtGui.QBrush(color, QtCore.Qt.BrushStyle.FDiagPattern)
         elif region_type == "fixed":
-            brush = QtGui.QBrush(QtCore.Qt.BrushStyle.Dense7Pattern)
+            brush = QtGui.QBrush(color, QtCore.Qt.BrushStyle.Dense7Pattern)
         else:  # pragma: no cover
             raise ValueError(f"unknown region type {region_type}")
 
@@ -153,7 +158,11 @@ class ParticleView(SinglePlotGraphicsView):
             end = pos.x() + (x1 - x0) * 0.05
 
         region = ExclusionRegion(
-            start, end, region_type=region_type, tooltip=tooltip.format(start, end)
+            start,
+            end,
+            self.palette().placeholderText().color(),
+            region_type=region_type,
+            tooltip=tooltip.format(start, end),
         )
         region.sigRegionChangeFinished.connect(self.onRegionsChanged)
         region.requestRemoval.connect(self.removeExclusionRegion)
@@ -239,7 +248,10 @@ class ParticleView(SinglePlotGraphicsView):
             )
 
         if self.plot.legend is not None:
-            legend = ParticleItemSample(self.font(), curve, scatter, [lod, mu])
+            pen = QtGui.QPen(self.palette().text(), 1.0)
+            pen.setCosmetic(True)
+
+            legend = ParticleItemSample(self.font(), curve, scatter, [lod, mu], pen=pen)
             self.plot.legend.addItem(legend, label)
 
         self.setDataLimits(xMin=0.0, xMax=1.0)

@@ -27,7 +27,7 @@ def create_export_view(
         font = QtGui.QFont()
 
     if font_color is None:  # pragma: no cover, trivial
-        font_color = QtGui.QColor(QtCore.Qt.GlobalColor.black)
+        font_color = QtWidgets.QApplication.palette().text().color()
 
     scaled_font = QtGui.QFont(font)
     font_scale = dpi / QtGui.QFontMetrics(font).fontDpi()
@@ -233,7 +233,10 @@ class SinglePlotItem(pyqtgraph.PlotItem):
         self.setMenuEnabled(False)
         self.hideButtons()
         self.addLegend(
-            offset=(-10, 10), verSpacing=0, colCount=1, labelTextColor="black"
+            offset=(-10, 10),
+            verSpacing=0,
+            colCount=1,
+            labelTextColor=self.xaxis.pen().color(),
         )
 
         if font is None:  # pragma: no cover, trivial
@@ -451,7 +454,8 @@ class SinglePlotGraphicsView(pyqtgraph.GraphicsView):
         font: QtGui.QFont | None = None,
         parent: QtWidgets.QWidget | None = None,
     ):
-        super().__init__(background="white", parent=parent)
+        super().__init__(parent=parent)
+        self.setBackground(self.palette().base().color())
 
         self.data_for_export: dict[str, np.ndarray] = {}
 
@@ -493,7 +497,8 @@ class SinglePlotGraphicsView(pyqtgraph.GraphicsView):
 
         self.context_menu_actions: list[QtGui.QAction] = []
 
-        pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 1.0 * self.devicePixelRatio())
+        color = self.palette().windowText().color()
+        pen = QtGui.QPen(color, 1.0 * self.devicePixelRatio())
         pen.setCosmetic(True)
 
         self.plot = SinglePlotItem(
@@ -703,8 +708,9 @@ class SinglePlotGraphicsView(pyqtgraph.GraphicsView):
         size = self.viewport().size()
         dpi = 96
         font = self.font()
-        font_color = QtGui.QColor(QtCore.Qt.GlobalColor.black)
-        background_color = QtGui.QColor(QtCore.Qt.GlobalColor.white)
+        font_color = self.palette().text().color()
+        background_color = self.backgroundBrush().color()
+
         settings = QtCore.QSettings()
         if settings.contains("ImageExport/Size"):
             size: QtCore.QSize = settings.value("ImageExport/Size")
@@ -776,7 +782,7 @@ class SinglePlotGraphicsView(pyqtgraph.GraphicsView):
         background_color: QtGui.QColor | QtCore.Qt.GlobalColor | None = None,
     ):
         if font_color is None:
-            font_color = QtCore.Qt.GlobalColor.black
+            font_color = self.palette().text().color()
 
         view = create_export_view(
             xlabel=self.plot.xaxis.labelText,
@@ -869,7 +875,7 @@ class SinglePlotGraphicsView(pyqtgraph.GraphicsView):
             path = path.with_name(path.name + ".png")
 
         if background_color is None:
-            background_color = QtGui.QColor(QtCore.Qt.GlobalColor.white)
+            background_color = self.backgroundBrush().color()
 
         size = self.viewport().size()
 

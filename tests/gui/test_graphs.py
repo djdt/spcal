@@ -2,6 +2,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 from pytestqt.qtbot import QtBot
 
@@ -20,6 +21,20 @@ from spcal.gui.graphs.viewbox import ViewBoxForceScaleAtZero
 from spcal.isotope import ISOTOPE_TABLE
 from spcal.processing.method import SPCalProcessingMethod
 from spcal.processing.options import SPCalIsotopeOptions
+
+
+@pytest.fixture(
+    params=[QtCore.Qt.ColorScheme.Light],
+)
+def test_colorscheme(request):
+    app = QtWidgets.QApplication
+    scheme = app.styleHints().colorScheme()
+    palette = app.palette()
+    app.styleHints().setColorScheme(request.param)
+    app.setPalette(QtWidgets.QApplication.style().standardPalette())
+    yield
+    app.styleHints().setColorScheme(scheme)
+    app.setPalette(palette)
 
 
 def png_size(path: Path) -> tuple[int, int]:
@@ -658,8 +673,8 @@ def test_graph_image_export_particle(
     assert options[0] == view.viewport().size()
     assert options[1] == 96
     assert options[2] == view.font()
-    assert options[3] == QtGui.QColor(QtCore.Qt.GlobalColor.black)
-    assert options[4] == QtGui.QColor(QtCore.Qt.GlobalColor.white)
+    assert options[3] == QtWidgets.QApplication.palette().text().color()
+    assert options[4] == QtWidgets.QApplication.palette().base().color()
 
     view.setDefaultImageExportOptions(
         QtCore.QSize(1800, 1200),
@@ -741,3 +756,27 @@ def test_graph_text_for_mz():
     assert text_for_mz(56.0) == "56.00(Fe)"
     assert text_for_mz(190.0) == "190.00(Os)"
     assert text_for_mz(116.0) == "116.00(Cd,Sn)"
+
+
+@pytest.mark.parametrize(
+    "test_colorscheme",
+    [QtCore.Qt.ColorScheme.Light, QtCore.Qt.ColorScheme.Dark],
+    indirect=True,
+)
+def test_graph_base_colorscheme_light(qtbot: QtBot, test_colorscheme):
+
+    view = SinglePlotGraphicsView("test", xlabel="xxx", ylabel="yyy", xunits="s")
+    qtbot.addWidget(view)
+
+    with qtbot.waitExposed(view):
+        view.show()
+
+    app = QtWidgets.QApplication
+    assert view.backgroundBrush().color() == app.palette().base().color()
+    for axis in [view.plot.xaxis, view.plot.yaxis]:
+        assert axis.textPen().color() == app.palette().text().color()
+        assert axis.tickPen().color() == app.palette().text().color()
+        assert axis.label is not None
+        assert axis.label.defaultTextColor() == app.palette().text().color()
+    assert view.plot.legend is not None
+    assert view.plot.legend.labelTextColor() == app.palette().text().color()

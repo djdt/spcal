@@ -89,10 +89,10 @@ class ScatterView(SinglePlotGraphicsView):
         brush: QtGui.QBrush | None = None,
     ):
         if pen is None:
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 1.0)
+            pen = QtGui.QPen(QtCore.Qt.GlobalColor.red, 1.0)
             pen.setCosmetic(True)
         if brush is None:
-            brush = QtGui.QBrush(QtCore.Qt.GlobalColor.black)
+            brush = QtGui.QBrush(QtCore.Qt.GlobalColor.red)
 
         valid = np.logical_and(x != 0, y != 0)
 
@@ -168,7 +168,7 @@ class ScatterView(SinglePlotGraphicsView):
         if x is None or y is None:
             return
 
-        self.drawArrays(x, y, text_x, text_y)
+        self.drawArrays(x, y, text_x, text_y, pen=pen, brush=brush)
 
     # def mousePressEvent(self, event: QtGui.QMouseEvent):
     #     if event.button() == QtCore.Qt.MouseButton.LeftButton:

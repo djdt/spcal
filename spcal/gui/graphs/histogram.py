@@ -92,7 +92,10 @@ class HistogramView(SinglePlotGraphicsView):
         )
 
         if self.plot.legend is not None:
-            legend = HistogramItemSample(self.font(), [curve])
+            pen = QtGui.QPen(self.palette().text(), 1.0)
+            pen.setCosmetic(True)
+
+            legend = HistogramItemSample(self.font(), [curve], pen=pen)
             self.plot.legend.addItem(legend, label)
 
         if self.draw_filtered:
@@ -104,7 +107,7 @@ class HistogramView(SinglePlotGraphicsView):
             filtered_brush = QtGui.QBrush(brush)
             filtered_brush.setColor(QtCore.Qt.GlobalColor.gray)
 
-            curve = self.plot.drawHistogram(
+            self.plot.drawHistogram(
                 counts, edges, width=width, offset=offset, pen=pen, brush=filtered_brush
             )
 
@@ -119,7 +122,7 @@ class HistogramView(SinglePlotGraphicsView):
         brushes: list[QtGui.QBrush] | None = None,
         labels: list[str] | None = None,
     ):
-        label, _unit, mult = SinglePlotGraphicsView.UNIT_LABELS[key]
+        _label, _unit, mult = SinglePlotGraphicsView.UNIT_LABELS[key]
         # Limit maximum / minimum number of bins
         values = [result.calibrated(key) * mult for result in results]
 

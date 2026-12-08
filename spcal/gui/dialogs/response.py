@@ -9,7 +9,7 @@ from spcal.calc import weighted_linreg
 from spcal.datafile import SPCalDataFile
 from spcal.gui.dialogs.io.base import ImportDialogBase
 from spcal.gui.graphs.calibration import CalibrationView
-from spcal.gui.graphs.colors import COLOR_SCHEMES
+from spcal.gui.graphs.colors import palettes_for_scheme
 from spcal.gui.graphs.particle import ParticleView
 from spcal.gui.io import (
     get_import_dialog_for_path,
@@ -229,8 +229,11 @@ class ResponseDialog(QtWidgets.QDialog):
         data_file = index.data(DataFileRole)
         isotope = index.data(IsotopeRole)
 
+        pen = QtGui.QPen(self.palette().text().color(), 1.0)
+        pen.setCosmetic(True)
+
         # Draw the trace
-        self.intensity.plot.drawCurve(data_file.times, data_file[isotope])
+        self.intensity.plot.drawCurve(data_file.times, data_file[isotope], pen=pen)
 
         pen = QtGui.QPen(QtCore.Qt.GlobalColor.red, 1.0)
         pen.setCosmetic(True)
@@ -307,14 +310,30 @@ class ResponseDialog(QtWidgets.QDialog):
             colors.append(QtGui.QColor(0, 0, 0))
         return colors
 
+    def currentColorScheme(self) -> QtCore.Qt.ColorScheme:
+        if (
+            self.palette().window().color().lightness()
+            > self.palette().windowText().color().lightness()
+        ):
+            return QtCore.Qt.ColorScheme.Light
+        else:
+            return QtCore.Qt.ColorScheme.Dark
+
+    def currentGraphColorPalette(self) -> list[QtGui.QColor]:
+        palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
+
+        if palette_name == "Custom":
+            return self.customColors()
+        else:
+            palettes = palettes_for_scheme(self.currentColorScheme())
+            if palette_name not in palettes:
+                palette_name = next(iter(palettes.keys()))
+            return palettes[palette_name]
+
     def updateCalibration(self):
         self.calibration.clear()
 
-        scheme_name = str(QtCore.QSettings().value("colorscheme", "IBM Carbon"))
-        if scheme_name == "Custom":
-            scheme = self.customColors()
-        else:
-            scheme = COLOR_SCHEMES[scheme_name]
+        palette = self.currentGraphColorPalette()
 
         concs = self.concentrations()
         intensities = self.intensities()
@@ -330,13 +349,13 @@ class ResponseDialog(QtWidgets.QDialog):
                 x = np.concatenate(([0.0], x))
                 y = np.concatenate(([0.0], y))
 
-            brush = QtGui.QBrush(scheme[i % len(scheme)])
+            brush = QtGui.QBrush(palette[i % len(palette)])
 
             self.calibration.plot.drawScatter(
                 x, y, size=6.0 * self.devicePixelRatio(), brush=brush, name=str(isotope)
             )
 
-            pen = QtGui.QPen(scheme[i % len(scheme)], 1.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(palette[i % len(palette)], 1.0 * self.devicePixelRatio())
             pen.setCosmetic(True)
             self.calibration.drawTrendline(x, y, pen=pen)
 

@@ -99,9 +99,10 @@ class SingleIonAreaScatterView(SinglePlotGraphicsView):
         )
         self.plot.yaxis.autoSIPrefix = False
 
-        pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 1.0)
+        color = self.palette().text().color()
+        pen = QtGui.QPen(color, 1.0)
         pen.setCosmetic(True)
-        brush = QtGui.QBrush(QtCore.Qt.GlobalColor.black)
+        brush = QtGui.QBrush(pen.color())
 
         self.points = SingleIonAreaScatterPlot(
             x=np.array([0]), y=np.array([0]), pen=pen, brush=brush
@@ -136,7 +137,7 @@ class SingleIonAreaScatterView(SinglePlotGraphicsView):
         for symbol, brush, label in zip(
             ["o", "t", "t1", "x"],
             [
-                QtGui.QBrush(QtCore.Qt.GlobalColor.white),
+                QtGui.QBrush(self.palette().base().color()),
                 QtGui.QBrush(QtCore.Qt.GlobalColor.yellow),
                 QtGui.QBrush(QtCore.Qt.GlobalColor.yellow),
                 QtGui.QBrush(QtCore.Qt.GlobalColor.red),
