@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TextIO
 
 import numpy as np
-from PySide6 import QtCore, QtGui
+from PySide6 import QtCore
 
 from spcal.datafile import (
     SPCalDataFile,
@@ -13,7 +13,6 @@ from spcal.datafile import (
     SPCalTextDataFile,
     SPCalTOFWERKDataFile,
 )
-from spcal.gui.graphs.base import create_export_view
 from spcal.io.export import append_results_summary, export_spcal_processing_results
 from spcal.isotope import SPCalIsotope
 from spcal.processing import CALIBRATION_KEYS
@@ -61,40 +60,6 @@ def _batch_export_results(
         export_arrays=export_options["arrays"],
         export_compositions=export_options["clusters"],
     )
-    if export_options["images"]:
-        image_outpath = outpath.parent.joinpath("images")
-        image_outpath.mkdir(exist_ok=True)
-
-        view = create_export_view(
-            ylabel="Count",
-            size=export_options["image options"]["size"],
-            dpi=export_options["image options"]["dpi"],
-            font=export_options["image options"]["font"],
-            font_color=export_options["image options"]["font color"],
-        )
-
-        brush = QtGui.QBrush(export_options["image options"]["color"])
-        for key in CALIBRATION_KEYS:
-            view.plot.xaxis.setLabel(key.title())
-            for result in results:
-                if not result.canCalibrate(key):
-                    continue
-
-                x = result.calibrated(key)
-                top = np.percentile(x, 98.0)
-                counts, edges = np.histogram(x, range=(0.0, top), bins="fd")
-
-                view.plot.clear()
-                view.plot.drawHistogram(counts, edges, width=1.0, pen=None, brush=brush)
-
-                view.exportImage(
-                    image_outpath.joinpath(
-                        f"{outpath.stem}_{key}_{result.isotope}.png"
-                    ),
-                    background_color=export_options["image options"][
-                        "background color"
-                    ],
-                )
 
     if summary_fp is not None:
         append_results_summary(summary_fp, results, export_options["units"])
@@ -104,6 +69,7 @@ class NuBatchWorker(QtCore.QObject):
     started = QtCore.Signal(int)
     progress = QtCore.Signal(int, float)
     exception = QtCore.Signal(int, object)
+    requestImageExport = QtCore.Signal(Path, list)
     finished = QtCore.Signal()
 
     def __init__(
@@ -195,6 +161,8 @@ class NuBatchWorker(QtCore.QObject):
                 self.export_options,
                 summary_fp,
             )
+            if self.export_options["images"]:
+                self.requestImageExport.emit(new_output, results)
 
         self.progress.emit(index, 1.0)
 
@@ -223,6 +191,7 @@ class TOFWERKBatchWorker(QtCore.QObject):
     started = QtCore.Signal(int)
     progress = QtCore.Signal(int, float)
     exception = QtCore.Signal(int, object)
+    requestImageExport = QtCore.Signal(Path, list)
     finished = QtCore.Signal()
 
     def __init__(
@@ -265,6 +234,8 @@ class TOFWERKBatchWorker(QtCore.QObject):
             self.export_options,
             summary_fp,
         )
+        if self.export_options["images"]:
+            self.requestImageExport.emit(outpath, results)
         self.progress.emit(index, 1.0)
 
     @QtCore.Slot()
@@ -292,6 +263,7 @@ class TextBatchWorker(QtCore.QObject):
     started = QtCore.Signal(int)
     progress = QtCore.Signal(int, float)
     exception = QtCore.Signal(int, object)
+    requestImageExport = QtCore.Signal(Path, list)
     finished = QtCore.Signal()
 
     def __init__(
@@ -354,6 +326,8 @@ class TextBatchWorker(QtCore.QObject):
             self.export_options,
             summary_fp,
         )
+        if self.export_options["images"]:
+            self.requestImageExport.emit(outpath, results)
         self.progress.emit(index, 1.0)
 
     @QtCore.Slot()
