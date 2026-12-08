@@ -229,8 +229,11 @@ class ResponseDialog(QtWidgets.QDialog):
         data_file = index.data(DataFileRole)
         isotope = index.data(IsotopeRole)
 
+        pen = QtGui.QPen(self.palette().text().color(), 1.0)
+        pen.setCosmetic(True)
+
         # Draw the trace
-        self.intensity.plot.drawCurve(data_file.times, data_file[isotope])
+        self.intensity.plot.drawCurve(data_file.times, data_file[isotope], pen=pen)
 
         pen = QtGui.QPen(QtCore.Qt.GlobalColor.red, 1.0)
         pen.setCosmetic(True)
