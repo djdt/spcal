@@ -27,8 +27,14 @@ from spcal.processing.options import SPCalIsotopeOptions
     params=[QtCore.Qt.ColorScheme.Light],
 )
 def test_colorscheme(request):
-    QtWidgets.QApplication.styleHints().setColorScheme(request.param)
-    QtWidgets.QApplication.setPalette(QtWidgets.QApplication.style().standardPalette())
+    app = QtWidgets.QApplication
+    scheme = app.styleHints().colorScheme()
+    palette = app.palette()
+    app.styleHints().setColorScheme(request.param)
+    app.setPalette(QtWidgets.QApplication.style().standardPalette())
+    yield
+    app.styleHints().setColorScheme(scheme)
+    app.setPalette(palette)
 
 
 def png_size(path: Path) -> tuple[int, int]:
