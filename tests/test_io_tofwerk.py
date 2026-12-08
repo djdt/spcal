@@ -64,31 +64,47 @@ def test_integrate(test_data_path: Path):
     assert data.shape[-1] == 1
     assert data.shape == peak_data.shape
 
-    # TODO: something is off, 20 out of 50010
-
     assert np.allclose(data, peak_data)
 
 
 def test_factor_extraction_to_acquisition(test_data_path: Path):
     path = test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
     with h5py.File(path, "r") as h5:
-        factor = factor_extraction_to_acquisition(h5)
-    assert factor == 66
+        assert factor_extraction_to_acquisition(h5) == 2
+
+    path = test_data_path.joinpath("tofwerk/tofwerk_integ.h5")
+    with h5py.File(path, "r") as h5:
+        assert factor_extraction_to_acquisition(h5) == 66
+
+
+def test_read_tofwerk_file_au(test_data_path: Path):
+    path = test_data_path.joinpath("tofwerk/tofwerk_integ.h5")
+    signals, peak_table, times, attrs = read_tofwerk_file(path)
+
+    assert len(peak_table) == 1
+    assert peak_table["label"][-1] == b"[197Au]+"
+    assert peak_table["mass"][-1] == 196.96602
+
+    assert signals.shape == (5010, 1)
+    assert np.isclose(signals[:, -1].mean(), 0.128965)
+    assert np.isclose(signals[:, -1].max(), 216.76889)
+
+    assert np.isclose(np.mean(np.diff(times)), 2e-3, atol=1e-6)
 
 
 def test_read_tofwerk_file(test_data_path: Path):
     path = test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
     signals, peak_table, times, attrs = read_tofwerk_file(path)
 
-    assert len(peak_table) == 5
-    assert peak_table["label"][-1] == b"[197Au]+"
-    assert peak_table["mass"][-1] == 196.96602
+    assert len(peak_table) == 7
+    assert peak_table["label"][-1] == b"[104Ru]+"
+    assert peak_table["mass"][-1] == 103.90488
 
-    assert signals.shape == (150300, 5)
-    assert np.isclose(signals[:, -1].mean(), 0.0578367)
-    assert np.isclose(signals[:, -1].max(), 216.76889)
+    assert signals.shape == (110000, 7)
+    assert np.isclose(signals[:, -1].mean(), 4.40449)
+    assert np.isclose(signals[:, -1].max(), 3031.427)
 
-    assert np.isclose(np.mean(np.diff(times)), 2e-3, atol=1e-6)
+    assert np.isclose(np.mean(np.diff(times)), 92e-6)
 
     assert attrs["IonMode"] == "positive"
-    assert attrs["NbrSamples"] == "[41984]"
+    assert attrs["NbrSamples"] == "[63232]"
