@@ -419,15 +419,15 @@ class SingleIonAreaDialog(QtWidgets.QDialog):
             pen_size = 1.6 * self.devicePixelRatioF()
             pens = np.array(
                 [
-                    QtGui.QPen(QtCore.Qt.GlobalColor.lightGray, pen_size),
-                    QtGui.QPen(QtCore.Qt.GlobalColor.black, pen_size),
+                    QtGui.QPen(self.palette().placeholderText().color(), pen_size),
+                    QtGui.QPen(self.palette().text().color(), pen_size),
                 ]
             )
             for pen in pens:
                 pen.setCosmetic(True)
             brushes = np.array(
                 [
-                    QtGui.QBrush(QtCore.Qt.GlobalColor.white),
+                    QtGui.QBrush(self.palette().base().color()),
                     QtGui.QBrush(QtCore.Qt.GlobalColor.yellow),
                     QtGui.QBrush(QtCore.Qt.GlobalColor.yellow),
                     QtGui.QBrush(QtCore.Qt.GlobalColor.red),

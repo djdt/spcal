@@ -630,39 +630,9 @@ class SPCalTOFWERKDataFile(SPCalDataFile):
         if isinstance(path, str):  # pragma: no cover, trivial
             path = Path(path)
 
-        with h5py.File(path) as h5:
-            if "PeakData" in h5["PeakData"]:
-                peak_data: np.ndarray = h5["PeakData"]["PeakData"][:max_size]
-            elif (
-                "ToFData" in h5["FullSpectra"]
-            ):  # pragma: no cover, tested in test_io_tofwerk
-                logger.warning(
-                    f"PeakData missing from TOFWERK file {path.stem}, integrating"
-                )
-                peak_data = tofwerk.integrate_tof_data(h5)[:max_size]
-            else:  # pragma: no cover
-                raise ValueError(
-                    f"PeakData and ToFData are missing, {path.stem} is an invalid file"
-                )
-
-            peak_data = np.reshape(peak_data, (-1, peak_data.shape[-1]))
-
-            peak_table: np.ndarray = h5["PeakData"]["PeakTable"][:]
-
-            time_per_buf: float = h5["TimingData"].attrs["BlockPeriod"][0]
-            times: np.ndarray = h5["TimingData"]["BufTimes"][:max_size]
-            times = (
-                times[:, :, None]
-                + np.linspace(
-                    0.0, time_per_buf * 1e-9, h5.attrs["NbrSegments"][0], endpoint=False
-                )[None, None, :]
-            ).ravel()
-
-            attrs = {
-                key: val.decode() if isinstance(val, bytes) else str(val)
-                for key, val in h5.attrs.items()
-            }
-
+        signals, peak_table, times, attrs = tofwerk.read_tofwerk_file(
+            path, max_size=max_size, integration="warn"
+        )
         return cls(
-            path, signals=peak_data, times=times, peak_table=peak_table, attrs=attrs
+            path, signals=signals, times=times, peak_table=peak_table, attrs=attrs
         )

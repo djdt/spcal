@@ -32,7 +32,11 @@ from spcal.gui.docks.isotopeoptions import SPCalIsotopeOptionsDock
 from spcal.gui.docks.limitoptions import SPCalLimitOptionsDock
 from spcal.gui.docks.outputs import SPCalOutputsDock
 from spcal.gui.docks.toolbar import SPCalOptionsToolBar, SPCalViewToolBar
-from spcal.gui.graphs.colors import BRUSH_STYLES, COLOR_SCHEMES, scheme_icon
+from spcal.gui.graphs.colors import (
+    BRUSH_STYLES,
+    icon_for_color_palette,
+    palettes_for_scheme,
+)
 from spcal.gui.io import (
     SessionImportWorker,
     get_import_dialog_for_path,
@@ -349,6 +353,8 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
     # Menu
 
     def createMenuBar(self):
+        settings = QtCore.QSettings()
+
         # File
         self.action_open = create_action(
             "document-open",
@@ -444,27 +450,44 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         )
 
         # View
-        current_scheme = QtCore.QSettings().value("ColorScheme", "IBM Carbon")
+        current_scheme = str(settings.value("ColorScheme", "System"))
+        if current_scheme not in ["System", "Light", "Dark"]:
+            logger.warning("invalid scheme in settings, clearing")
+            settings.remove("ColorScheme")
+            current_scheme = "System"
+
         self.action_color_scheme = QtGui.QActionGroup(self)
+        for scheme in ["System", "Light", "Dark"]:
+            action = self.action_color_scheme.addAction(scheme)
+            action.setCheckable(True)
+            if scheme == current_scheme:
+                action.setChecked(True)
+
+        current_scheme = self.currentColorScheme()
+        self.action_color_scheme.triggered.connect(self.setColorScheme)
+
+        current_palette = settings.value("GraphColorPalette", "IBM Carbon")
+        self.action_color_palette = QtGui.QActionGroup(self)
         icon_size = self.style().pixelMetric(
             QtWidgets.QStyle.PixelMetric.PM_SmallIconSize
         )
-        for scheme in COLOR_SCHEMES:
-            action = self.action_color_scheme.addAction(scheme)
-            action.setIcon(scheme_icon(scheme, icon_size, icon_size))
+        for palette in palettes_for_scheme(current_scheme):
+            action = self.action_color_palette.addAction(palette)
+            action.setIcon(
+                icon_for_color_palette(palette, current_scheme, icon_size, icon_size)
+            )
             action.setCheckable(True)
-            if scheme == current_scheme:
+            if palette == current_palette:
                 action.setChecked(True)
 
         self.action_custom_colors = create_action(
             "color-picker",
             "Custom...",
-            "Set custom colors for the scheme.",
+            "Create a custom color palette.",
             self.dialogCustomColors,
         )
-        self.action_color_scheme.addAction(self.action_custom_colors)
-
-        self.action_color_scheme.triggered.connect(self.setColorScheme)
+        self.action_color_palette.addAction(self.action_custom_colors)
+        self.action_color_palette.triggered.connect(self.setGraphColorPalette)
 
         self.action_display_sigfigs = create_action(
             "format-precision-more",
@@ -543,11 +566,17 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
 
         menuview = self.menuBar().addMenu("&View")
 
-        menu_cs = menuview.addMenu("Color Scheme")
-        menu_cs.setIcon(QtGui.QIcon.fromTheme("color-management"))
-        menu_cs.setStatusTip("Change the colorscheme of the input and result graphs.")
-        menu_cs.setToolTip("Change the colorscheme of the input and result graphs.")
-        menu_cs.addActions(self.action_color_scheme.actions())
+        menu_scheme = menuview.addMenu("Color Scheme")
+        menu_scheme.setIcon(QtGui.QIcon.fromTheme("draw-brush"))
+        menu_scheme.setToolTip(
+            "Set the color scheme (light, dark) used in SPCal, restart required."
+        )
+        menu_scheme.addActions(self.action_color_scheme.actions())
+
+        menu_palette = menuview.addMenu("Color Palette")
+        menu_palette.setIcon(QtGui.QIcon.fromTheme("color-management"))
+        menu_palette.setToolTip("Select the palette used in graphs.")
+        menu_palette.addActions(self.action_color_palette.actions())
 
         menuview.addAction(self.action_font)
         menuview.addAction(self.action_display_sigfigs)
@@ -862,23 +891,39 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             colors.append(QtGui.QColor(0, 0, 0))
         return colors
 
+    def currentColorScheme(self) -> QtCore.Qt.ColorScheme:
+        if (
+            self.palette().window().color().lightness()
+            > self.palette().windowText().color().lightness()
+        ):
+            return QtCore.Qt.ColorScheme.Light
+        else:
+            return QtCore.Qt.ColorScheme.Dark
+
+    def currentGraphColorPalette(self) -> list[QtGui.QColor]:
+        palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
+
+        if palette_name == "Custom":
+            return self.customColors()
+        else:
+            palettes = palettes_for_scheme(self.currentColorScheme())
+            if palette_name not in palettes:
+                palette_name = next(iter(palettes.keys()))
+            return palettes[palette_name]
+
     def styleForResult(
         self, result: SPCalProcessingResult
     ) -> tuple[QtGui.QPen, QtGui.QBrush]:
-        scheme_name = str(QtCore.QSettings().value("ColorScheme", "IBM Carbon"))
-        if scheme_name == "Custom":
-            scheme = self.customColors()
-        else:
-            scheme = COLOR_SCHEMES[scheme_name]
+        palette = self.currentGraphColorPalette()
 
         idx = self.outputs.rowForResult(result)
 
-        pen = QtGui.QPen(QtGui.QColor(scheme[idx % len(scheme)]), 1.0)
+        pen = QtGui.QPen(QtGui.QColor(palette[idx % len(palette)]), 1.0)
         pen.setCosmetic(True)
 
-        color = QtGui.QColor(scheme[idx % len(scheme)])
+        color = QtGui.QColor(palette[idx % len(palette)])
         color.setAlphaF(0.75)
-        style = BRUSH_STYLES[(idx // len(scheme)) % len(BRUSH_STYLES)]
+        style = BRUSH_STYLES[(idx // len(palette)) % len(BRUSH_STYLES)]
         brush = QtGui.QBrush(color, style)
 
         return pen, brush
@@ -897,7 +942,9 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             results = sorted(
                 self.processing_results[data_file].values(), key=lambda r: r.isotope
             )
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 1.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(
+                self.palette().text().color(), 1.0 * self.devicePixelRatio()
+            )
             pen.setCosmetic(True)
             brushes = [self.styleForResult(result)[1] for result in results]
 
@@ -908,12 +955,20 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             if data_file is None:
                 return
 
+            pen = QtGui.QPen(
+                self.palette().text().color(), 1.0 * self.devicePixelRatio()
+            )
+            pen.setCosmetic(True)
+            brush = QtGui.QBrush(pen.color())
+
             self.graph.scatter.drawResultsExpr(
                 list(self.processing_results[data_file].values()),
                 self.toolbar.scatter_x.text(),
                 self.toolbar.scatter_y.text(),
                 self.toolbar.scatter_key_x.currentText(),
                 self.toolbar.scatter_key_y.currentText(),
+                pen=pen,
+                brush=brush,
             )
 
         elif view == "spectra":
@@ -922,7 +977,9 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
                 return
 
             data_file, _, result = current
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 2.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(
+                self.palette().text().color(), 2.0 * self.devicePixelRatio()
+            )
             pen.setCosmetic(True)
 
             regions = result.regions[result.filter_indicies]
@@ -990,7 +1047,9 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             if len(results) == 0:
                 return
 
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 1.0 * self.devicePixelRatio())
+            pen = QtGui.QPen(
+                self.palette().text().color(), 1.0 * self.devicePixelRatio()
+            )
             pen.setCosmetic(True)
 
             self.graph.histogram.drawResults(
@@ -1047,7 +1106,7 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
                 settings.setArrayIndex(i)
                 settings.setValue("Color", color)
             settings.endArray()
-            settings.setValue("ColorScheme", "Custom")
+            settings.setValue("GraphColorScheme", "Custom")
             self.redraw()
 
         dlg = ColorDialog(colors=self.customColors(), parent=self)
@@ -1403,6 +1462,17 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         scheme = action.text().replace("&", "")
         scheme = scheme.rstrip(".")
         QtCore.QSettings().setValue("ColorScheme", scheme)
+
+        QtWidgets.QMessageBox.warning(
+            self,
+            "Restart Required",
+            "SPCal must be reset before the cahnge in color scheme can take effect.",
+        )
+
+    def setGraphColorPalette(self, action: QtGui.QAction):
+        palette = action.text().replace("&", "")
+        palette = palette.rstrip(".")
+        QtCore.QSettings().setValue("GraphColorPalette", palette)
 
         self.redraw()
 

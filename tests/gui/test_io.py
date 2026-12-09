@@ -40,7 +40,7 @@ def test_get_import_dialog_for_path(qtbot: QtBot, test_data_path: Path):
     assert isinstance(dlg, NuImportDialog)
 
     dlg = get_import_dialog_for_path(
-        window, test_data_path.joinpath("tofwerk/tofwerk_au_50nm.h5")
+        window, test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
     )
     assert isinstance(dlg, TofwerkImportDialog)
 

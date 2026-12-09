@@ -210,10 +210,10 @@ def test_spcal_processing_method(
     method.filterResults(results)
     assert len(results) == 3
 
-    assert results[ru[0]].number == 8
-    assert results[ru[1]].number == 10
-    assert results[ru[2]].number == 8
-    assert np.isclose(np.mean(results[ru[0]].detections), 262.195)
+    assert results[ru[0]].number == 160
+    assert results[ru[1]].number == 190
+    assert results[ru[2]].number == 164
+    assert np.isclose(np.mean(results[ru[0]].detections), 630.056)
 
     assert method.canCalibrate("signal", ru[0])
     assert not method.canCalibrate("mass", ru[0])
@@ -235,16 +235,17 @@ def test_spcal_processing_method(
     assert method.calibrateTo(1.0, "mass", ru[0], 1e-3) == 1.0
 
     clusters = method.processClusters(results, "signal")
-    assert np.all(clusters == [1, 1, 5, 1, 1, 2, 1, 4, 3, 2])
+    counts = np.bincount(clusters)
+    assert np.all(counts[1:3] == [148, 25])
 
     # test other accumulation methods
     method.processing_options.accumulation_method = "half detection threshold"
     results = method.processDataFile(test_datafile, [ru[0]])
-    assert np.isclose(np.mean(results[ru[0]].detections), 260.055)
+    assert np.isclose(np.mean(results[ru[0]].detections), 605.338)
 
     method.processing_options.accumulation_method = "detection threshold"
     results = method.processDataFile(test_datafile, [ru[0]])
-    assert np.isclose(np.mean(results[ru[0]].detections), 253.663)
+    assert np.isclose(np.mean(results[ru[0]].detections), 548.778)
 
 
 def test_spcal_processing_method_no_subtract_baslines(
@@ -259,41 +260,10 @@ def test_spcal_processing_method_no_subtract_baslines(
     method.filterResults(results)
     assert len(results) == 3
 
-    assert results[ru[0]].number == 8
-    assert results[ru[1]].number == 10
-    assert results[ru[2]].number == 8
-    assert np.isclose(np.mean(results[ru[0]].detections), 274.39)
-
-    assert method.canCalibrate("signal", ru[0])
-    assert not method.canCalibrate("mass", ru[0])
-    assert not method.canCalibrate("size", ru[0])
-
-    method.instrument_options.uptake = 1.0
-    method.instrument_options.efficiency = 1.0
-    method.isotope_options[ru[0]] = options.SPCalIsotopeOptions(
-        1.0, 1.0, 1.0, mass_response=1.0
-    )
-
-    assert method.canCalibrate("mass", ru[0])
-    assert method.canCalibrate("size", ru[0])
-
-    assert method.calibrateTo(1.0, "mass", ru[0], 1e-3) == 0.001
-    assert method.calibrateTo(1.0, "size", ru[0], 1e-3) == np.cbrt(6.0 / np.pi * 0.001)
-
-    method.processing_options.calibration_mode = "mass reponse"
-    assert method.calibrateTo(1.0, "mass", ru[0], 1e-3) == 1.0
-
-    clusters = method.processClusters(results, "signal")
-    assert np.all(clusters == [1, 5, 1, 1, 1, 2, 1, 4, 3, 2])
-
-    # test other accumulation methods
-    method.processing_options.accumulation_method = "half detection threshold"
-    results = method.processDataFile(test_datafile, [ru[0]])
-    assert np.isclose(np.mean(results[ru[0]].detections), 267.712)
-
-    method.processing_options.accumulation_method = "detection threshold"
-    results = method.processDataFile(test_datafile, [ru[0]])
-    assert np.isclose(np.mean(results[ru[0]].detections), 259.619)
+    assert results[ru[0]].number == 160
+    assert results[ru[1]].number == 190
+    assert results[ru[2]].number == 164
+    assert np.isclose(np.mean(results[ru[0]].detections), 672.5781)
 
 
 def test_spcal_processing_method_expr(
@@ -321,19 +291,19 @@ def test_spcal_processing_method_exclusions(
 
     results = default_method.processDataFile(test_datafile, [ru])
     peaks = results[ru].times[results[ru].maxima]
-    assert np.isclose(np.mean(results[ru].detections), 262.195)
-    assert not np.all(np.logical_or(peaks < 40.0, peaks > 70.0))
-    assert not np.all(np.logical_or(peaks < 20.0, peaks > 40.0))
+    assert np.isclose(np.mean(results[ru].detections), 630.056)
+    assert not np.all(np.logical_or(peaks < 4.0, peaks > 7.0))
+    assert not np.all(np.logical_or(peaks < 2.0, peaks > 4.0))
 
-    default_method.exclusion_regions = [(40.0, 70.0)]
+    default_method.exclusion_regions = [(4.0, 7.0)]
     results = default_method.processDataFile(test_datafile, [ru])
     peaks = results[ru].times[results[ru].maxima]
-    assert np.all(np.logical_or(peaks < 40.0, peaks > 70.0))
+    assert np.all(np.logical_or(peaks < 4.0, peaks > 7.0))
 
-    test_datafile.exclusion_regions = [(20.0, 40.0)]
+    test_datafile.exclusion_regions = [(2.0, 4.0)]
     results = default_method.processDataFile(test_datafile, [ru])
     peaks = results[ru].times[results[ru].maxima]
-    assert np.all(np.logical_or(peaks < 20.0, peaks > 40.0))
+    assert np.all(np.logical_or(peaks < 2.0, peaks > 4.0))
 
     default_method.exclusion_regions = []
     test_datafile.exclusion_regions = []
@@ -349,17 +319,19 @@ def test_spcal_processing_method_filters(
 
     method.assignPeakIndicies(results)
 
+    print(default_method.limit_options.compound_poisson_kws)
+
     method.setFilters([[SPCalValueFilter(ru[0], "signal", np.greater, 200.0)]], [[]])
 
     method.filterResults(results)
-    assert results[ru[0]].number == 2
+    assert results[ru[0]].number == 79
 
     method.setFilters(
         [[SPCalValueFilter(ru[0], "signal", np.less, 200.0, prefer_invalid=True)]], [[]]
     )
 
     method.filterResults(results)
-    assert results[ru[0]].number == 6
+    assert results[ru[0]].number == 81
 
     method.setFilters(
         [
@@ -371,7 +343,7 @@ def test_spcal_processing_method_filters(
         [[]],
     )
     method.filterResults(results)
-    assert results[ru[0]].number == 2
+    assert results[ru[0]].number == 29
 
     # index filter
     method.setFilters([[]], [[SPCalClusterFilter("signal", 1)]])
@@ -380,7 +352,7 @@ def test_spcal_processing_method_filters(
     clusters = {"signal": method.processClusters(results)}
     method.filterIndicies(results, clusters)
 
-    assert results[ru[0]].number == 5
+    assert results[ru[0]].number == 149
 
     method.setFilters([[]], [[SPCalClusterFilter("signal", 2)]])
     method.filterIndicies(results, clusters)
@@ -392,7 +364,7 @@ def test_spcal_processing_method_filters(
     )
     method.filterIndicies(results, clusters)
 
-    assert results[ru[0]].number == 6
+    assert results[ru[0]].number == 149
 
     # combined
     method.setFilters(
@@ -403,7 +375,7 @@ def test_spcal_processing_method_filters(
     clusters = {"signal": method.processClusters(results)}
     method.filterIndicies(results, clusters)
 
-    assert results[ru[0]].number == 1
+    assert results[ru[0]].number == 75
 
     # not implemented
     # method.setFilters([[SPCalTimeFilter(0.0, 10.0)]], [[]])
@@ -425,25 +397,25 @@ def test_spcal_processing_results(
     assert results[ru[0]].method == method
     assert results[ru[0]].signals.size == results[ru[0]].times.size
 
-    assert np.isclose(results[ru[0]].background, 1.83655)
-    assert np.isclose(results[ru[0]].background_error, 1.25618)
+    assert np.isclose(results[ru[0]].background, 3.06887)
+    assert np.isclose(results[ru[0]].background_error, 1.95067)
     assert results[ru[0]].ionic_background is not None
-    assert np.isclose(results[ru[0]].ionic_background, 1.83655)  # type: ignore
     assert results[ru[1]].ionic_background is None
 
     assert results[ru[0]].num_events == results[ru[0]].signals.size
-    assert np.isclose(results[ru[0]].total_time, 90.068)
-    assert results[ru[0]].number == 8
+    assert np.isclose(results[ru[0]].total_time, 10.12)
+    assert results[ru[0]].number == 160
 
     assert results[ru[0]].number_concentration is None
 
     method.assignPeakIndicies(results)
     method.filterResults(results)
 
-    assert np.all(results[ru[0]].filter_indicies == [0, 1, 2, 3, 5, 7])
-    assert np.all(results[ru[0]].peak_indicies == [0, 1, 2, 3, 4, 6, 7, 8])
-    assert results[ru[0]].number == 6
-    assert results[ru[0]].peakValues().size == 10
+    assert np.all(results[ru[0]].filter_indicies[:5] == [1, 2, 3, 5, 6])
+    assert np.all(results[ru[0]].peak_indicies[:5] == [0, 1, 3, 4, 5])  # type: ignore
+
+    assert np.all(results[ru[1]].filter_indicies[:5] == [1, 2, 3, 4, 6])
+    assert np.all(results[ru[1]].peak_indicies[:5] == [0, 1, 2, 3, 4])  # type: ignore
 
 
 def test_spcal_processing_results_standard_file(

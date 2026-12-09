@@ -8,6 +8,7 @@ class FontScaledItemSample(pyqtgraph.ItemSample):
         font: QtGui.QFont,
         item: QtWidgets.QGraphicsItem,
         ratio: tuple[int, int] = (1, 1),
+        pen: QtGui.QPen | None = None,
         brush: QtGui.QBrush | None = None,
     ):
         super().__init__(item)
@@ -15,8 +16,12 @@ class FontScaledItemSample(pyqtgraph.ItemSample):
         self.font_metrics = QtGui.QFontMetrics(font)
         self.ratio = ratio
 
+        if pen is None:
+            pen = QtGui.QPen()
         if brush is None:
             brush = QtGui.QBrush()
+
+        self.pen = pen
         self.brush = brush
 
         self.setFixedWidth(self.font_metrics.ascent() * ratio[0])
@@ -53,10 +58,9 @@ class FontScaledItemSample(pyqtgraph.ItemSample):
         widget: QtWidgets.QWidget | None = None,
     ):
         pad = self.pad()
-        pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 0)
 
         painter.save()
-        painter.setPen(pen)
+        painter.setPen(self.pen)
         painter.setBrush(self.brush)
 
         painter.drawRect(self.boundingRect().adjusted(pad, pad, -pad, -pad))
@@ -72,8 +76,9 @@ class HistogramItemSample(FontScaledItemSample):
         font: QtGui.QFont,
         histograms: list[pyqtgraph.PlotCurveItem],
         limits: list[pyqtgraph.InfiniteLine] | None = None,
+        pen: QtGui.QPen | None = None,
     ):
-        super().__init__(font, histograms[0], ratio=(2, 1))
+        super().__init__(font, histograms[0], ratio=(2, 1), pen=pen)
         self.other_items = histograms[1:]
         self.item_limits = []
         if limits is not None:
@@ -157,10 +162,9 @@ class HistogramItemSample(FontScaledItemSample):
             self.drawHiddenIcon(painter, rect.adjusted(pad, pad, -pad, -pad))
         else:
             opts = self.item.opts
-            pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 0.0)
             painter.setRenderHint(painter.RenderHint.Antialiasing, False)
             painter.setBrush(pyqtgraph.mkBrush(opts["brush"]))
-            painter.setPen(pen)
+            painter.setPen(self.pen)
             painter.drawRect(rect.adjusted(pad, pad, -pad, -pad))
 
     def addLimit(self, limit: pyqtgraph.InfiniteLine):  # pragma: no cover, unused
@@ -177,8 +181,9 @@ class ParticleItemSample(FontScaledItemSample):
         signals: pyqtgraph.PlotCurveItem,
         detections: pyqtgraph.ScatterPlotItem,
         lines: list[pyqtgraph.PlotCurveItem] | None = None,
+        pen: QtGui.QPen | None = None,
     ):
-        super().__init__(font, signals, ratio=(2, 1))
+        super().__init__(font, signals, ratio=(2, 1), pen=pen)
         self.detections = detections
         self.lines = lines
 
@@ -252,10 +257,9 @@ class ParticleItemSample(FontScaledItemSample):
                 self.drawHiddenIcon(painter, rect.adjusted(pad, pad, -pad, -pad))
 
         rect.moveLeft(rect.left() + self.width() / 2)
-        pen = QtGui.QPen(QtCore.Qt.GlobalColor.black, 0.0)
         if self.item.isVisible():
             painter.setRenderHint(painter.RenderHint.Antialiasing, False)
-            painter.setPen(pen)
+            painter.setPen(self.pen)
             painter.setBrush(self.detections.opts["brush"])
             painter.drawRect(rect.adjusted(pad, pad, -pad, -pad))
         else:

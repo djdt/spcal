@@ -103,6 +103,12 @@ class SPCalCentralWidget(QtWidgets.QStackedWidget):
             if isinstance(widget, SinglePlotGraphicsView):
                 widget.setFont(font)
 
+    def setGraphColorScheme(self, scheme: str):
+        for i in range(self.count()):
+            widget = self.widget(i)
+            if isinstance(widget, SinglePlotGraphicsView):
+                widget.setColorScheme(scheme)
+
     def setCompositionOptions(self, min_size: str | float, mode: str):
         self.composition.min_size = min_size
         self.composition.mode = mode

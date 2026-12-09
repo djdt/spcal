@@ -33,6 +33,7 @@ from spcal.gui.docks.instrumentoptions import SPCalInstrumentOptionsWidget
 from spcal.gui.docks.isotopeoptions import IsotopeOptionTable
 from spcal.gui.docks.limitoptions import SPCalLimitOptionsWidget
 from spcal.gui.docks.processingoptions import SPCalProcessingOptionsWidget
+from spcal.gui.graphs.base import create_export_view
 from spcal.gui.io import (
     NU_FILE_FILTER,
     TEXT_FILE_FILTER,
@@ -45,8 +46,10 @@ from spcal.io.nu import eventtime_from_info, is_nu_directory, is_nu_run_info_fil
 from spcal.io.text import is_text_file
 from spcal.io.tofwerk import is_tofwerk_file
 from spcal.isotope import SPCalIsotope, SPCalIsotopeExpression
+from spcal.processing import CALIBRATION_KEYS
 from spcal.processing.method import SPCalProcessingMethod
 from spcal.processing.options import SPCalIsotopeOptions
+from spcal.processing.result import SPCalProcessingResult
 from spcal.siunits import mass_units, size_units
 
 logger = logging.getLogger(__name__)
@@ -833,6 +836,44 @@ class SPCalBatchProcessingWizard(QtWidgets.QWizard):
         self.run_page = BatchRunWizardPage()
         self.setPage(RUN_PAGE_ID, self.run_page)
 
+    def exportImage(self, path: Path, results: list[SPCalProcessingResult]):
+        if not self.field("export.image"):
+            return
+
+        image_path = path.parent.joinpath("images")
+        image_path.mkdir(exist_ok=True)
+
+        options = self.field("export.image.options")
+
+        view = create_export_view(
+            ylabel="Count",
+            size=options["size"],
+            dpi=options["dpi"],
+            font=options["font"],
+            font_color=options["font color"],
+        )
+
+        brush = QtGui.QBrush(options["color"])
+        for key in CALIBRATION_KEYS:
+            view.plot.xaxis.setLabel(key.title())
+            for result in results:
+                if not result.canCalibrate(key):
+                    continue
+
+                x = result.calibrated(key)
+                if x.size == 0:
+                    continue
+                top = np.percentile(x, 98.0)
+                counts, edges = np.histogram(x, range=(0.0, top), bins="fd")
+
+                view.plot.clear()
+                view.plot.drawHistogram(counts, edges, width=1.0, pen=None, brush=brush)
+
+                view.exportImage(
+                    image_path.joinpath(f"{path.stem}_{key}_{result.isotope}.png"),
+                    background_color=options["background color"],
+                )
+
     def accept(self):
         if not self.validateCurrentPage():
             return
@@ -863,7 +904,6 @@ class SPCalBatchProcessingWizard(QtWidgets.QWizard):
             "summary": summary_path,
             "units": self.field("export.units"),
             "images": self.field("export.image"),
-            "image options": self.field("export.image.options"),
         }
 
         if self.hasVisitedPage(TEXT_PAGE_ID):
@@ -926,6 +966,7 @@ class SPCalBatchProcessingWizard(QtWidgets.QWizard):
         self.worker.started.connect(self.startProgress)
         self.worker.progress.connect(self.updateProgress)
         self.worker.exception.connect(self.workerExceptionRaised)
+        self.worker.requestImageExport.connect(self.exportImage)
         self.worker.finished.connect(self.stopProgress)
 
         self.process_thread.started.connect(self.worker.process)
