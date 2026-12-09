@@ -140,7 +140,7 @@ def read_msscan_xspecific(path: Path) -> np.ndarray:  # pragma: no cover
     """
     msscan_xspecific_magic_number = 275
     msscan_xspecific_header_size = 68
-    msscan_xspecific_dtype = np.dtype([("_", np.int32), ("MZ", np.float64)])
+    msscan_xspecific_dtype = np.dtype([("_", np.int32), ("mz", np.float64)])
 
     with path.open("rb") as fp:
         if int.from_bytes(fp.read(4), "little") != msscan_xspecific_magic_number:
