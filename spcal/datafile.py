@@ -12,7 +12,7 @@ import numpy as np
 from numpy.lib import recfunctions as rfn
 
 from spcal.calc import search_sorted_closest
-from spcal.io import nu, text, tofwerk
+from spcal.io import agilent, nu, text, tofwerk
 from spcal.isotope import (
     ISOTOPE_TABLE,
     RECOMMENDED_ISOTOPES,
@@ -180,6 +180,72 @@ class SPCalDataFile:
     def isTOF(self) -> bool:
         """Returns True is file is 'suspected' of being from a ToF."""
         return self.format in ["nu", "tofwerk"]
+
+
+class SPCalAgilentDataFile(SPCalDataFile):
+    """Import of Agilent .d datafile directories."""
+
+    def __init__(
+        self,
+        path: Path,
+        signals: np.ndarray,
+        times: np.ndarray,
+        mass_info: np.ndarray,
+        info: dict | None = None,
+        channel: str = "Counts",
+    ):
+        super().__init__("agilent", path, times=times)
+
+        self._signals = signals
+        self.mass_info = mass_info
+
+        self.info = info
+
+        self.channel = channel
+
+    @property
+    def isotopes(self) -> list[SPCalIsotope]:
+        return [ISOTOPE_TABLE[(x["name"], x["mz"])] for x in self.mass_info]
+
+    @property
+    def num_events(self) -> int:
+        return self.signals.shape[0]
+
+    @property
+    def masses(self) -> np.ndarray:
+        return np.array([iso.mass for iso in self.isotopes])
+
+    @property
+    def signals(self) -> np.ndarray:
+        return self._signals
+
+    def dataForIsotope(self, isotope: SPCalIsotope) -> np.ndarray:
+        return self.signals[:, self.isotopes.index(isotope)]
+
+    def information(self) -> dict[str, dict[str, str]]:
+        info = super().information()
+        info["AgilentOptions"] = {"channel": self.channel}
+        if self.info is not None:
+            info.update(self.info)
+        return info
+
+    def isTOF(self) -> bool:
+        return False
+
+    @classmethod
+    def load(cls, path: Path, channel: str = "Counts") -> "SPCalAgilentDataFile":
+        if isinstance(path, str):  # pragma: no cover, trivial
+            path = Path(path)
+
+        signals, mass_info, times = agilent.read_datafile(path, channel=channel)
+
+        info = None
+        if path.joinpath("AcqData/Devices.xml").exists():
+            info = agilent.read_xml_devices(path.joinpath("AcqData/Devices.xml"))
+
+        return SPCalAgilentDataFile(
+            path, signals, times, mass_info, info=info, channel=channel
+        )
 
 
 class SPCalTextDataFile(SPCalDataFile):

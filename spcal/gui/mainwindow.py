@@ -10,7 +10,7 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from spcal.api import compare_version_strings, get_github_release_info
-from spcal.datafile import SPCalDataFile, SPCalNuDataFile
+from spcal.datafile import SPCalAgilentDataFile, SPCalDataFile, SPCalNuDataFile
 from spcal.gui.batch.wizard import SPCalBatchProcessingWizard
 from spcal.gui.dialogs.calculator import CalculatorDialog
 from spcal.gui.dialogs.color import ColorDialog
@@ -46,6 +46,7 @@ from spcal.gui.io import (
 )
 from spcal.gui.log import LoggingDialog
 from spcal.gui.util import create_action
+from spcal.io.agilent import is_agilent_datafile
 from spcal.io.session import decode_json_method, save_session_json
 from spcal.isotope import SPCalIsotope, SPCalIsotopeBase, SPCalIsotopeExpression
 from spcal.pratt import Reducer, ReducerException
@@ -1557,7 +1558,11 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
     def dragEnterEvent(self, event: QtGui.QDragEnterEvent):
         for url in event.mimeData().urls():
             path = Path(url.toLocalFile())
-            if is_spcal_path(path) or is_spcal_session_path(path):
+            if (
+                is_agilent_datafile(path)
+                or is_spcal_path(path)
+                or is_spcal_session_path(path)
+            ):
                 event.acceptProposedAction()
                 return
         event.ignore()
@@ -1565,6 +1570,12 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
     def dropEvent(self, event: QtGui.QDropEvent):
         for url in event.mimeData().urls():
             path = Path(url.toLocalFile())
+            if is_agilent_datafile(path):
+                datafile = SPCalAgilentDataFile.load(path)
+                datafile.selected_isotopes = datafile.isotopes
+                self.files.addDataFile(datafile)
+                event.accept()
+                continue
             if is_spcal_path(path):
                 self.dialogLoadFile(path)
                 event.accept()

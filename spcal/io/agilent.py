@@ -8,6 +8,23 @@ from xml.etree import ElementTree
 import numpy as np
 
 
+def is_agilent_datafile(path: Path) -> bool:
+    """Tests if ``path`` is an Agilent .d directory.
+
+    Returns:
+        True if valid path
+    """
+    if not path.is_dir():
+        return False
+
+    required_paths = [
+        "AcqData/MSTS_XSpecific.xml",
+        "AcqData/MSScan.bin",
+        "AcqData/MSProfile.bin",
+    ]
+    return all(path.joinpath(x).exists() for x in required_paths)
+
+
 def datafile_mass_info(path: Path) -> np.ndarray:
     """Reads the names and masses from `MSTS_XSpecific.xml`.
 
@@ -38,7 +55,7 @@ def datafile_mass_info(path: Path) -> np.ndarray:
 
 
 def read_datafile(
-    path: Path, time_segment: int = 1
+    path: Path, time_segment: int = 1, channel: str = "Counts"
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Reads a .d data directory.
 
@@ -60,8 +77,8 @@ def read_datafile(
     offsets = (msscan["SpectrumParamValues"]["SpectrumOffset"] - 68) // msscan[
         "SpectrumParamValues"
     ]["ByteCount"]
-    signals = msprofile[offsets[mask]]["Counts"]
-    return signals, masses, msscan["ScanTime"][mask]
+    signals = msprofile[offsets[mask]][channel]
+    return signals, masses, msscan["ScanTime"][mask] * 60.0
 
 
 # binary import
@@ -186,6 +203,25 @@ def read_msprofile(path: Path, n: int) -> np.ndarray:
 
 
 # xml import
+def read_xml_devices(path: Path) -> dict[str, dict[str, str]]:
+    """Reads device information to a dictionary.
+
+    Args:
+        path: path to the .d directory
+
+    Returns:
+        dict of subdicts for each device
+    """
+    info = {}
+    xml = ElementTree.parse(path)
+    for device in xml.iter("Device"):
+        info[f"Device {device.attrib['DeviceID']}"] = {}
+        for child in device:
+            if child.text is not None:
+                info[f"Device {device.attrib['DeviceID']}"][child.tag] = child.text
+    return info
+
+
 def read_xml_msts_xspecific(path: Path) -> np.ndarray:
     """Reads the `MSTS_XSpecific.xml` file.
 
@@ -255,10 +291,3 @@ def read_xml_msts_xaddition(path: Path) -> np.ndarray:
             mz2 = int(msts_index.findtext("ProductIonMZ", "-1"))
             mass_list.append((segment, index, mz, mz2))
     return np.array(mass_list, dtype=xaddition_dtype)
-
-
-if __name__ == "__main__":
-    signals, masses, times = read_datafile(
-        Path("/mnt/storage/ICPMS/20261123_diamonds_sc.b/100nmau.d/")
-    )
-    print(signals.shape, times.shape)
