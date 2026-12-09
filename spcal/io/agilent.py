@@ -40,6 +40,17 @@ def datafile_mass_info(path: Path) -> np.ndarray:
 def read_datafile(
     path: Path, time_segment: int = 1
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Reads a .d data directory.
+
+    Args:
+        path: path to .d dir
+        time_segment: filter to this time segment
+
+    Returns:
+        array of signals for M elements, shape (N, M)
+        array of mass info, see ``spcal.io.agilent.datafile_mass_info``
+        array of times in seconds, shape N
+    """
     masses = datafile_mass_info(path)
     msscan = read_msscan(path.joinpath("AcqData", "MSScan.bin"))
     msprofile = read_msprofile(path.joinpath("AcqData", "MSProfile.bin"), len(masses))
@@ -55,6 +66,17 @@ def read_datafile(
 
 # binary import
 def read_msscan(path: Path):
+    """Reads information from a `MSScan.bin` file, located in the AcqData directory.
+
+    This binary file contains the information about each acquisition event,
+    including the offsets to the data stored in `MSProfile.bin`.
+
+    Args:
+        path: path to file
+
+    Returns:
+        structured array of data
+    """
     msscan_magic_number = 257
     msscan_header_size = 68
     msscan_dtype = np.dtype(
@@ -106,6 +128,16 @@ def read_msscan(path: Path):
 
 
 def read_msscan_xspecific(path: Path) -> np.ndarray:  # pragma: no cover
+    """Reads the `MSScan_XSpecific.bin` binary.
+
+    This is unused here as it seems to only contain `IonDetectorMode`, so is only included for completeness.
+
+    Args:
+        path: path to file
+
+    Returns:
+        structred array of data
+    """
     msscan_xspecific_magic_number = 275
     msscan_xspecific_header_size = 68
     msscan_xspecific_dtype = np.dtype([("_", np.int32), ("MZ", np.float64)])
@@ -118,6 +150,19 @@ def read_msscan_xspecific(path: Path) -> np.ndarray:  # pragma: no cover
 
 
 def read_msprofile(path: Path, n: int) -> np.ndarray:
+    """Reads the `MSProfile.bin` file, that contains recorded signals.
+
+    The offsets for each element / ID can be found in `MSScan.bin`.
+    It is recommended to read the 'Counts' signal, as this has the P/A factors applied.
+
+    Args:
+        path: path to file
+        n: number of acquired channels / elements
+
+    Returns:
+        structred array of data ('ID', 'Counts', 'Digital', 'Analog')
+    """
+
     msprofile_magic_number = 258
     msprofile_header_size = 68
 
@@ -142,6 +187,19 @@ def read_msprofile(path: Path, n: int) -> np.ndarray:
 
 # xml import
 def read_xml_msts_xspecific(path: Path) -> np.ndarray:
+    """Reads the `MSTS_XSpecific.xml` file.
+
+    This file contains the names and accumulation time for each channel / isotope.
+    The returned array contains the field 'mz2', this is not read here but must be populated
+    using the `MSTS_XAddition.xml` file.
+
+    Args:
+        path: path to file
+
+    Returns:
+        array of type ('segment', 'name', 'mz', 'mz2', 'acctime')
+    """
+
     xspecific_dtype = np.dtype(
         [
             # ("id", np.int32),
@@ -165,6 +223,16 @@ def read_xml_msts_xspecific(path: Path) -> np.ndarray:
 
 
 def read_xml_msts_xaddition(path: Path) -> np.ndarray:
+    """Reads the `MSTS_XAddition.xml` file.
+
+    This file contains the precursor and product ion for MS/MS instruments.
+
+    Args:
+        path: path to file
+
+    Returns:
+        array of type ('segment', 'index', 'mz', 'mz2')
+    """
     xaddition_dtype = np.dtype(
         [
             # ("id", np.int32),
@@ -190,6 +258,7 @@ def read_xml_msts_xaddition(path: Path) -> np.ndarray:
 
 
 if __name__ == "__main__":
-    mscan, masses, times = read_datafile(
+    signals, masses, times = read_datafile(
         Path("/mnt/storage/ICPMS/20261123_diamonds_sc.b/100nmau.d/")
     )
+    print(signals.shape, times.shape)
