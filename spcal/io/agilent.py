@@ -14,7 +14,7 @@ def is_agilent_datafile(path: Path) -> bool:
     Returns:
         True if valid path
     """
-    if not path.is_dir():
+    if not path.is_dir():  # pragma: no cover, trivial
         return False
 
     required_paths = [
@@ -76,8 +76,8 @@ def read_datafile(
 
     offsets = (msscan["SpectrumParamValues"]["SpectrumOffset"] - 68) // msscan[
         "SpectrumParamValues"
-    ]["ByteCount"]
-    signals = msprofile[offsets[mask]][channel]
+    ]["ByteCount"][mask]
+    signals = msprofile[offsets][channel]
     return signals, masses, msscan["ScanTime"][mask] * 60.0
 
 
@@ -188,8 +188,8 @@ def read_msprofile(path: Path, n: int) -> np.ndarray:
             [
                 ("ID", np.float32, n),
                 ("Counts", np.float64, n),
-                ("Digital", np.float64, n),
                 ("Analog", np.float64, n),
+                ("Digital", np.float64, n),
             ]
         )
 
