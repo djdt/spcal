@@ -108,3 +108,13 @@ def test_read_tofwerk_file(test_data_path: Path):
 
     assert attrs["IonMode"] == "positive"
     assert attrs["NbrSamples"] == "[63232]"
+
+
+def test_read_tofwerk_file_index(test_data_path: Path):
+    path = test_data_path.joinpath("tofwerk/tofwerk_testdata.h5")
+    signals, peak_table, _, _ = read_tofwerk_file(path, indicies=np.array([0, 1]))
+
+    assert len(peak_table) == 2
+    assert peak_table["label"][0] == b"[32S]+"
+
+    assert signals.shape == (110000, 2)

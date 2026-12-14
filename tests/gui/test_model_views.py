@@ -539,7 +539,7 @@ def test_response_models(
 
     conc_model = ConcentrationModel()
     conc_model.beginResetModel()
-    conc_model.isotopes = isotopes  # type: ignore , works
+    conc_model.isotopes = isotopes
     conc_model.concentrations = concs  # type: ignore , works
     conc_model.endResetModel()
 
@@ -554,7 +554,7 @@ def test_response_models(
 
     intensity_model = IntensityModel()
     intensity_model.beginResetModel()
-    intensity_model.isotopes = isotopes  # type: ignore , works
+    intensity_model.isotopes = isotopes
     intensity_model.intensities = intensities
     intensity_model.endResetModel()
 
@@ -843,7 +843,12 @@ def test_units_model_and_header(qtbot: QtBot):
                 return 0.2
             return super().data(index, role)
 
-    model = OnesUnitModel(["A", "B"], ["cts", "mg"], [signal_units, mass_units])
+    model = OnesUnitModel(
+        ["A", "B"],
+        ["cts", "mg"],
+        [signal_units, mass_units],
+        units_tooltips=["tooltip a", "tooltip b"],
+    )
 
     assert model.data(model.index(0, 0), BaseValueRole) == 1.0
     assert model.data(model.index(0, 1), BaseValueRole) == 1.0
@@ -856,6 +861,13 @@ def test_units_model_and_header(qtbot: QtBot):
 
     assert model.data(model.index(0, 0), ValueErrorRole) == 0.2
     assert np.isclose(model.data(model.index(0, 1), ValueErrorRole), 0.2e6)
+
+    assert (
+        model.headerData(
+            0, QtCore.Qt.Orientation.Horizontal, QtCore.Qt.ItemDataRole.ToolTipRole
+        )
+        == "tooltip a"
+    )
 
     with qtbot.waitSignal(model.headerDataChanged, timeout=100):
         model.setHeaderData(1, QtCore.Qt.Orientation.Horizontal, "g", CurrentUnitRole)

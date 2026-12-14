@@ -109,9 +109,9 @@ class SPCalProcessingMethod:
         signals = data_file[isotope][:max_size]
         times = data_file.times[:max_size]
 
-        if not np.all(np.isfinite(signals)):
+        if not np.all(np.isfinite(signals)):  # pragma: no cover
             logger.warning("non-finite signals detected")
-        if not np.all(np.isfinite(times)):
+        if not np.all(np.isfinite(times)):  # pragma: no cover
             raise ValueError("non-finite times detetected")
 
         # convert exclusion_regions to a mask

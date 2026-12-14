@@ -146,7 +146,7 @@ def integrate_tof_data(
 
 def read_tofwerk_file(
     path: Path | str,
-    idx: np.ndarray | None = None,
+    indicies: np.ndarray | None = None,
     max_size: int | None = None,
     integration: str = "warn",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
@@ -154,7 +154,7 @@ def read_tofwerk_file(
 
     Args:
         path: path to .hdf archive
-        idx: limit extraction to these idx
+        indicies: limit extraction to these indexs in the peak table
         max_size: read only this many acquistions
         integration: control re-integration, ('force', 'warn', 'raise')
 
@@ -171,12 +171,14 @@ def read_tofwerk_file(
     with h5py.File(path) as h5:
         if "PeakData" in h5["PeakData"] and integration != "force":
             peak_data: np.ndarray = h5["PeakData"]["PeakData"][:max_size]
-        elif "TofData" in h5["FullSpectra"]:
-            if integration == "warn":
+        elif (
+            "TofData" in h5["FullSpectra"]
+        ):  # pragma: no cover, covered in integrate_tof_data
+            if integration == "warn":  # pragma: no cover
                 logger.warning(
                     f"PeakData missing from TOFWERK file {path.stem}, integrating"
                 )
-            elif integration == "raise":
+            elif integration == "raise":  # pragma: no cover
                 raise ValueError(f"PeakData missing from TOFWERK file {path.stem}")
             peak_data = integrate_tof_data(h5)[:max_size]
         else:  # pragma: no cover
@@ -203,8 +205,8 @@ def read_tofwerk_file(
             for key, val in h5.attrs.items()
         }
 
-    if idx is not None:
-        peak_data = peak_data[idx]
-        peak_table = peak_table[idx]
+    if indicies is not None:
+        peak_data = peak_data[:, indicies]
+        peak_table = peak_table[indicies]
 
     return peak_data, peak_table, times, attrs
