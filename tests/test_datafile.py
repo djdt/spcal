@@ -1,3 +1,4 @@
+import tarfile
 from pathlib import Path
 
 import numpy as np
@@ -5,6 +6,14 @@ import pytest
 
 from spcal import datafile
 from spcal.isotope import ISOTOPE_TABLE, SPCalIsotopeExpression
+
+
+@pytest.fixture(scope="module")
+def agilent_datafile_path(tmp_path_factory, test_data_path: Path) -> Path:
+    outpath = tmp_path_factory.mktemp("agilent")
+    with tarfile.open(test_data_path.joinpath("agilent/test_au.tar.gz")) as tar:
+        tar.extractall(outpath)
+    return outpath.joinpath("test_au.d")
 
 
 def test_spcal_datafile():
@@ -151,6 +160,26 @@ def test_spcal_datafile_text_tofwerk(test_data_path: Path):
     assert np.isclose(np.mean(df[ISOTOPE_TABLE[("Au", 197)]]), 2.142439)
 
     assert df.spectra(np.array([[10, 20]])).shape == (1, 1)
+
+
+def test_spcal_datafile_agilent(agilent_datafile_path: Path):
+    df = datafile.SPCalAgilentDataFile.load(agilent_datafile_path, channel="Counts")
+
+    assert df.channel == "Counts"
+
+    assert len(df.isotopes) == 1
+
+    assert np.isclose(np.mean(df.dataForIsotope(df.isotopes[0])), 62.138)
+    assert np.isclose(df.masses[0], 196.96656)
+    assert df.num_events == 60000
+    assert df.signals.shape == (60000, 1)
+    assert np.isclose(df.event_time, 1e-3)
+    assert not df.isTOF()
+
+    info = df.information()
+    assert info["DataFile"]["format"] == "agilent"
+    assert info["AgilentOptions"]["channel"] == "Counts"
+    assert "Device 1" in info
 
 
 def test_spcal_datafile_nu(test_data_path: Path):

@@ -640,7 +640,7 @@ class SPCalTOFWERKDataFile(SPCalDataFile):
         re_isotope = re.compile("\\[(\\d+)([A-Z][a-z]?)\\]+")
         for i, peak in enumerate(self.peak_table):
             m = re_isotope.match(peak["label"].decode())
-            if m is None:
+            if m is None:  # pragma: no cover
                 continue
             self.isotope_table[ISOTOPE_TABLE[(m.group(2), int(m.group(1)))]] = i
 
