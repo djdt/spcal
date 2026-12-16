@@ -8,6 +8,74 @@ from xml.etree import ElementTree
 import numpy as np
 
 
+# === Batch .b ===
+def is_agilent_batch(path: Path) -> bool:
+    """Tests if the path is an Agilent batch directory."""
+    if not path.is_dir():
+        return False
+
+    for p in path.iterdir():
+        if is_agilent_datafile(p):
+            return True
+
+    return False
+
+
+def read_xml_batch_log(path: Path) -> list[dict[str, str]]:
+    """Reads the BatchLog.xml into a list of dictionaries.
+
+    Keys include 'BatchLogID', 'SampleLogID', 'AcqDateTime', 'AcqResult', 'DataFileName',
+    'DilutionResult', 'OperatorName', 'SampleName', 'SamplePosition', 'SampleType', 'CalibrationLevel'.
+
+    Args:
+        path: to BatchLog.xml, in the Method folder
+
+    Returns:
+        list of dicts
+    """
+
+    xml = ElementTree.parse(path)
+    batch_log = []
+    for info in xml.iter("{BatchLog}BatchLogInfo"):
+        log = {child.tag.lstrip("{BatchLog}"): child.text or "" for child in info}
+        batch_log.append(log)
+    return batch_log
+
+
+def read_xml_data_acquisition_method(
+    path: Path,
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Reads the DAMethod.batch.xml into two lists of dictionaries.
+
+    The first contains 'TargetCompound's, including keys: 'BatchLogID', 'SampleLogID', 'CompoundID', 'CompoundName',
+    'CompoundType', 'ConcentrationUnits', 'ISTDCompoundID', 'ISTDFlag', 'Multiplier', 'MZ', 'SelectedMZ', "ISTDMZ'.
+
+    The second contains 'Calibration's including keys: 'BatchLogID', 'SampleLogID', 'CompoundID', 'LevelID',
+    'CalibrationID', 'LevelConcentration', LevelEnable', 'LevelName', 'LevelNameForDisplay'.
+
+    Args:
+        path: to BatchLog.xml, in the Method folder
+
+    Returns:
+        tuple of two list of dicts
+    """
+
+    xml = ElementTree.parse(path)
+    ns = "{Quantitation}"
+    targets = []
+    calibrations = []
+    for target in xml.iter(f"{ns}TargetCompound"):
+        comp = {child.tag.lstrip(ns): child.text or "" for child in target}
+        targets.append(comp)
+
+    for cal in xml.iter(f"{ns}Calibration"):
+        level = {child.tag.lstrip(ns): child.text or "" for child in cal}
+        calibrations.append(level)
+
+    return targets, calibrations
+
+
+# === Datafile .d ===
 def is_agilent_datafile(path: Path) -> bool:
     """Tests if ``path`` is an Agilent .d directory.
 
@@ -291,3 +359,10 @@ def read_xml_msts_xaddition(path: Path) -> np.ndarray:
             mz2 = int(msts_index.findtext("ProductIonMZ", "-1"))
             mass_list.append((segment, index, mz, mz2))
     return np.array(mass_list, dtype=xaddition_dtype)
+
+
+if __name__ == "__main__":
+    log = read_xml_batch_log(
+        Path("/home/tom/Desktop/20221014_eliza_digests_hmi.b/Method/BatchLog.xml")
+    )
+    print(log)
