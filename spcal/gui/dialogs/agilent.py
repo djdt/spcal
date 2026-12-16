@@ -2,10 +2,12 @@ import typing
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PySide6 import QtCore, QtWidgets
 
 from spcal.gui.objects import IntOrEmptyValidator
-from spcal.io.agilent import read_xml_batch_log
+from spcal.io.agilent import read_xml_batch_log, read_xml_data_acquisition_method
+from spcal.isotope import SPCalIsotope
 
 
 class AgilentBatchModel(QtCore.QAbstractTableModel):
@@ -107,28 +109,20 @@ class AgilentBatchModel(QtCore.QAbstractTableModel):
 
 
 class AgilentConcentrationModel(QtCore.QAbstractTableModel):
-    COLUMN_LABELS: typing.ClassVar = {
-        0: "Level",
-        1: "Isotope",
-        2: "Concentration",
-        3: "Unit",
-    }
-    COLUMN_KEYS: typing.ClassVar = {
-        0: "LevelID",
-        1: "CompoundID",
-        2: "LevelConcentration",
-        3: "",
-    }
-
     def __init__(
         self,
-        target_compounds: list[dict[str, str]],
-        calibrations: list[dict[str, str]],
+        isotopes: list[SPCalIsotope],
+        levels: list[int],
+        concentrations: np.ndarray | None = None,
         parent: QtCore.QObject | None = None,
     ):
         super().__init__(parent)
-        self.target_compounds = target_compounds
-        self.calibrations = calibrations
+        self.isotopes = isotopes
+        self.levels = levels
+
+        if concentrations is None:
+            concentrations = np.full((len(isotopes), len(levels)), np.nan)
+        self.concentrations = concentrations
 
     def columnCount(
         self,
@@ -138,7 +132,7 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             parent = QtCore.QModelIndex()
         if parent.isValid():
             return 0
-        return len(AgilentBatchModel.COLUMN_LABELS)
+        return len(self.levels)
 
     def rowCount(
         self,
@@ -148,7 +142,7 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             parent = QtCore.QModelIndex()
         if parent.isValid():
             return 0
-        return len(self.calibrations)
+        return len(self.isotopes)
 
     def headerData(
         self,
@@ -158,9 +152,9 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
     ):
         if role == QtCore.Qt.ItemDataRole.DisplayRole:
             if orientation == QtCore.Qt.Orientation.Horizontal:
-                return AgilentConcentrationModel.COLUMN_LABELS[section]
+                return self.isotopes[section]
             else:
-                return str(self.calibrations[section].get("LevelID", -1))
+                return self.levels[section]
 
     def flags(
         self, index: QtCore.QModelIndex | QtCore.QPersistentModelIndex
@@ -185,9 +179,7 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             QtCore.Qt.ItemDataRole.DisplayRole,
             QtCore.Qt.ItemDataRole.EditRole,
         ]:
-            return self.calibrations[index.row()].get(
-                AgilentConcentrationModel.COLUMN_KEYS[index.column()], None
-            )
+            return self.concentrations[index.row(), index.column()]
 
     def setData(
         self,
@@ -199,9 +191,7 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             return False
 
         if role == QtCore.Qt.ItemDataRole.EditRole:
-            self.batch_log[index.row()][
-                AgilentBatchModel.COLUMN_KEYS[index.column()]
-            ] = value
+            self.concentrations[index.row(), index.column()] = value
             self.dataChanged.emit(index, index)
             return True
 
@@ -296,6 +286,8 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         layout.addWidget(self.table, 1)
         self.setLayout(layout)
 
+        self.registerField("batch.path", self.le_path)
+
         if path is not None:
             self.loadBatchDirectory(path)
 
@@ -336,14 +328,26 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
 
 
 class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
-    def __init__(self, path: str | Path, parent: QtWidgets.QWidget | None = None):
+    def __init__(self, parent: QtWidgets.QWidget | None = None):
         super().__init__(parent=parent)
         self.setTitle("Agilent Batch Wizard")
         self.setSubTitle("Calibration")
 
         self.table = QtWidgets.QTableView()
-        self.model = AgilentConcentrationModel()
+        self.model = AgilentConcentrationModel([], [])
         self.table.setModel(self.model)
+
+    def initializePage(self):
+        path: Path = self.field("batch.path")
+
+        if path.joinpath("Method/DAMethod.batch.xml").exists():
+            compounds, calibrations = read_xml_data_acquisition_method(
+                path.joinpath("Method/DAMethod.batch.xml")
+            )
+
+        else:
+            # fallback to pull isotopes from data files
+            pass
 
 
 class AgilentBatchWizard(QtWidgets.QWizard):
