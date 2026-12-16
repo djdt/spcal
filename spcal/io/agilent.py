@@ -14,6 +14,9 @@ def is_agilent_batch(path: Path) -> bool:
     if not path.is_dir():
         return False
 
+    if not path.joinpath("Method/BatchLog.xml").exists():
+        return False
+
     for p in path.iterdir():
         if is_agilent_datafile(p):
             return True
@@ -359,10 +362,3 @@ def read_xml_msts_xaddition(path: Path) -> np.ndarray:
             mz2 = int(msts_index.findtext("ProductIonMZ", "-1"))
             mass_list.append((segment, index, mz, mz2))
     return np.array(mass_list, dtype=xaddition_dtype)
-
-
-if __name__ == "__main__":
-    log = read_xml_batch_log(
-        Path("/home/tom/Desktop/20221014_eliza_digests_hmi.b/Method/BatchLog.xml")
-    )
-    print(log)
