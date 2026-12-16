@@ -61,6 +61,13 @@ class KeepMenuOpenFilter(
         return super().eventFilter(obj, event)
 
 
+class IntOrEmptyValidator(QtGui.QIntValidator):
+    def validate(self, input: str, pos: int) -> tuple[QtGui.QValidator.State, str, int]:
+        if input == "":
+            return (QtGui.QValidator.State.Acceptable, input, pos)
+        return super().validate(input, pos)  # type: ignore
+
+
 class DoubleOrEmptyValidator(QtGui.QDoubleValidator):
     def validate(self, input: str, pos: int) -> tuple[QtGui.QValidator.State, str, int]:
         if input == "":
