@@ -5,9 +5,15 @@ from typing import Any
 import numpy as np
 from PySide6 import QtCore, QtWidgets
 
-from spcal.gui.objects import IntOrEmptyValidator
-from spcal.io.agilent import read_xml_batch_log, read_xml_data_acquisition_method
-from spcal.isotope import SPCalIsotope
+from spcal.gui.objects import DoubleOrEmptyValidator, IntOrEmptyValidator
+from spcal.io.agilent import (
+    BatchLogInfo,
+    DATargetCompound,
+    datafile_mass_info,
+    read_xml_batch_log,
+    read_xml_data_acquisition_method,
+)
+from spcal.isotope import ISOTOPE_TABLE, SPCalIsotope
 
 
 class AgilentBatchModel(QtCore.QAbstractTableModel):
@@ -25,7 +31,7 @@ class AgilentBatchModel(QtCore.QAbstractTableModel):
     }
 
     def __init__(
-        self, batch_log: list[dict[str, str]], parent: QtCore.QObject | None = None
+        self, batch_log: list[BatchLogInfo], parent: QtCore.QObject | None = None
     ):
         super().__init__(parent)
         self.batch_log = batch_log
@@ -60,7 +66,7 @@ class AgilentBatchModel(QtCore.QAbstractTableModel):
             if orientation == QtCore.Qt.Orientation.Horizontal:
                 return AgilentBatchModel.COLUMN_LABELS[section]
             else:
-                return str(self.batch_log[section].get("SampleLogID", -1))
+                return str(self.batch_log[section].sample_log_id)
 
     def flags(
         self, index: QtCore.QModelIndex | QtCore.QPersistentModelIndex
@@ -85,9 +91,18 @@ class AgilentBatchModel(QtCore.QAbstractTableModel):
             QtCore.Qt.ItemDataRole.DisplayRole,
             QtCore.Qt.ItemDataRole.EditRole,
         ]:
-            return self.batch_log[index.row()].get(
-                AgilentBatchModel.COLUMN_KEYS[index.column()], None
-            )
+            key = AgilentBatchModel.COLUMN_KEYS[index.column()]
+            if key == "SampleName":
+                return self.batch_log[index.row()].sample_name
+            elif key == "SampleType":
+                return self.batch_log[index.row()].sample_type
+            elif key == "CalibrationLevel":
+                value = self.batch_log[index.row()].calibration_level
+                if role == QtCore.Qt.ItemDataRole.DisplayRole:
+                    return "" if value is None else str(value)
+                return value
+            elif key == "AcqDateTime":
+                return self.batch_log[index.row()].acq_datetime
 
     def setData(
         self,
@@ -99,9 +114,14 @@ class AgilentBatchModel(QtCore.QAbstractTableModel):
             return False
 
         if role == QtCore.Qt.ItemDataRole.EditRole:
-            self.batch_log[index.row()][
-                AgilentBatchModel.COLUMN_KEYS[index.column()]
-            ] = value
+            key = AgilentBatchModel.COLUMN_KEYS[index.column()]
+            if key == "SampleName":
+                self.batch_log[index.row()].sample_name = value
+            elif key == "CalibrationLevel":
+                if value == "":
+                    self.batch_log[index.row()].calibration_level = None
+                else:
+                    self.batch_log[index.row()].calibration_level = int(value)
             self.dataChanged.emit(index, index)
             return True
 
@@ -152,19 +172,16 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
     ):
         if role == QtCore.Qt.ItemDataRole.DisplayRole:
             if orientation == QtCore.Qt.Orientation.Horizontal:
-                return self.isotopes[section]
-            else:
                 return self.levels[section]
+            else:
+                return str(self.isotopes[section])
 
     def flags(
         self, index: QtCore.QModelIndex | QtCore.QPersistentModelIndex
     ) -> QtCore.Qt.ItemFlag:
         flags = super().flags(index)
         if index.isValid():
-            if index.column() in [0, 2, 3]:
-                flags |= QtCore.Qt.ItemFlag.ItemIsEditable
-            else:
-                flags &= ~QtCore.Qt.ItemFlag.ItemIsEnabled
+            flags |= QtCore.Qt.ItemFlag.ItemIsEditable
         return flags
 
     def data(
@@ -176,10 +193,16 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             return None
 
         if role in [
-            QtCore.Qt.ItemDataRole.DisplayRole,
             QtCore.Qt.ItemDataRole.EditRole,
+            QtCore.Qt.ItemDataRole.DisplayRole,
         ]:
-            return self.concentrations[index.row(), index.column()]
+            value = self.concentrations[index.row(), index.column()]
+            if role == QtCore.Qt.ItemDataRole.EditRole:
+                return value
+            if np.isnan(value):
+                return ""
+            else:
+                return str(value)
 
     def setData(
         self,
@@ -191,6 +214,11 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             return False
 
         if role == QtCore.Qt.ItemDataRole.EditRole:
+            if value == "":
+                value = np.nan
+            else:
+                value = float(value)
+
             self.concentrations[index.row(), index.column()] = value
             self.dataChanged.emit(index, index)
             return True
@@ -237,7 +265,7 @@ class AgilentCalibrationLevelDelegate(QtWidgets.QStyledItemDelegate):
     ) -> QtWidgets.QWidget:
         editor = QtWidgets.QLineEdit(parent=parent)
         editor.setValidator(IntOrEmptyValidator(1, 99))
-        editor.setText(index.data(QtCore.Qt.ItemDataRole.EditRole))
+        editor.setText(index.data(QtCore.Qt.ItemDataRole.DisplayRole))
         return editor
 
     def setEditorData(
@@ -246,7 +274,37 @@ class AgilentCalibrationLevelDelegate(QtWidgets.QStyledItemDelegate):
         index: QtCore.QModelIndex | QtCore.QPersistentModelIndex,
     ):
         assert isinstance(editor, QtWidgets.QLineEdit)
-        editor.setText(index.data(QtCore.Qt.ItemDataRole.EditRole))
+        editor.setText(index.data(QtCore.Qt.ItemDataRole.DisplayRole))
+
+    def setModelData(
+        self,
+        editor: QtWidgets.QWidget,
+        model: QtCore.QAbstractItemModel,
+        index: QtCore.QModelIndex | QtCore.QPersistentModelIndex,
+    ):
+        assert isinstance(editor, QtWidgets.QLineEdit)
+        model.setData(index, editor.text(), QtCore.Qt.ItemDataRole.EditRole)
+
+
+class AgilentConcentrationDelegate(QtWidgets.QStyledItemDelegate):
+    def createEditor(
+        self,
+        parent: QtWidgets.QWidget,
+        option: QtWidgets.QStyleOptionViewItem,
+        index: QtCore.QModelIndex | QtCore.QPersistentModelIndex,
+    ) -> QtWidgets.QWidget:
+        editor = QtWidgets.QLineEdit(parent=parent)
+        editor.setValidator(DoubleOrEmptyValidator(0.0, 1e9, 6))
+        editor.setText(index.data(QtCore.Qt.ItemDataRole.DisplayRole))
+        return editor
+
+    def setEditorData(
+        self,
+        editor: QtWidgets.QWidget,
+        index: QtCore.QModelIndex | QtCore.QPersistentModelIndex,
+    ):
+        assert isinstance(editor, QtWidgets.QLineEdit)
+        editor.setText(index.data(QtCore.Qt.ItemDataRole.DisplayRole))
 
     def setModelData(
         self,
@@ -259,6 +317,9 @@ class AgilentCalibrationLevelDelegate(QtWidgets.QStyledItemDelegate):
 
 
 class AgilentBatchFilesPage(QtWidgets.QWizardPage):
+    datafilesChanged = QtCore.Signal()
+    levelsChanged = QtCore.Signal()
+
     def __init__(
         self, path: str | Path | None = None, parent: QtWidgets.QWidget | None = None
     ):
@@ -287,9 +348,26 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         self.setLayout(layout)
 
         self.registerField("batch.path", self.le_path)
+        self.registerField("batch.datafiles", self, "datafilesProp")
+        self.registerField("batch.levels", self, "levelsProp")
 
         if path is not None:
             self.loadBatchDirectory(path)
+
+    def getDataFiles(self) -> list[Path]:
+        root = Path(self.le_path.text())
+        return [
+            root.joinpath(Path(x.data_file_name).name) for x in self.model.batch_log
+        ]
+
+    def getLevels(self) -> list[int]:
+        return sorted(
+            {
+                x.calibration_level
+                for x in self.model.batch_log
+                if x.calibration_level is not None
+            }
+        )
 
     def dialogOpenBatch(self) -> QtWidgets.QFileDialog:
         dlg = QtWidgets.QFileDialog(self)
@@ -311,20 +389,29 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
                 (
                     x
                     for x in batch_log
-                    if "DataFileName" in x and x["AcqResult"] == "Pass"
+                    if x.data_file_name != "" and x.acq_result == "Pass"
                 ),
-                key=lambda x: int(x["SampleLogID"]),
+                key=lambda x: x.sample_log_id,
             )
 
             self.model.beginResetModel()
             self.model.batch_log = batch_log
             self.model.endResetModel()
+            self.le_path.setText(str(path))
+
         except FileNotFoundError:
             QtWidgets.QMessageBox.warning(
                 self,
                 "Invalid Batch",
                 "The selected directory did not appear to be an Agilent Batch",
             )
+
+    datafilesProp = QtCore.Property(list, getDataFiles, notify=datafilesChanged)
+    levelsProp = QtCore.Property(list, getLevels, notify=levelsChanged)
+
+
+def isotope_from_target_compound(tc: DATargetCompound) -> SPCalIsotope:
+    return ISOTOPE_TABLE[(tc.compound_name, tc.mz)]
 
 
 class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
@@ -334,31 +421,69 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         self.setSubTitle("Calibration")
 
         self.table = QtWidgets.QTableView()
+        self.table.setItemDelegate(AgilentConcentrationDelegate())
         self.model = AgilentConcentrationModel([], [])
         self.table.setModel(self.model)
 
+        layout = QtWidgets.QVBoxLayout()
+        layout.addWidget(self.table)
+        self.setLayout(layout)
+
     def initializePage(self):
-        path: Path = self.field("batch.path")
+        path = Path(self.field("batch.path"))
+        levels = self.field("batch.levels")
+
+        targets = []
+        calibrations = []
 
         if path.joinpath("Method/DAMethod.batch.xml").exists():
-            compounds, calibrations = read_xml_data_acquisition_method(
+            targets, calibrations = read_xml_data_acquisition_method(
                 path.joinpath("Method/DAMethod.batch.xml")
             )
+            isotopes = sorted({isotope_from_target_compound(tc) for tc in targets})
 
         else:
-            # fallback to pull isotopes from data files
-            pass
+            isotopes = []
+            for datafile in self.field("batch.datafiles"):
+                masses = datafile_mass_info(datafile)
+                for x in masses:
+                    isotopes.append(ISOTOPE_TABLE[(x["name"], x["mz"])])
+            isotopes = sorted(set(isotopes))
+
+        concs = np.full((len(isotopes), len(levels)), np.nan)
+        for cal in calibrations:
+            for tc in targets:
+                if tc.compound_id == cal.compound_id:
+                    isotope = isotope_from_target_compound(tc)
+                    concs[isotopes.index(isotope), levels.index(cal.level_name)] = (
+                        cal.level_concentration
+                    )
+
+        self.model.beginResetModel()
+        self.model.isotopes = isotopes
+        self.model.levels = levels
+        self.model.concentrations = concs
+        self.model.endResetModel()
 
 
 class AgilentBatchWizard(QtWidgets.QWizard):
-    def __init__(self, parent: QtWidgets.QWidget | None = None):
+    FILES_PAGE_ID = 0
+    CAL_PAGE_ID = 1
+
+    def __init__(
+        self, path: str | Path | None = None, parent: QtWidgets.QWidget | None = None
+    ):
         super().__init__(parent)
+
+        self.files_page = AgilentBatchFilesPage(path)
+        self.cal_page = AgilentBatchCalibrationPage()
+
+        self.setPage(AgilentBatchWizard.FILES_PAGE_ID, self.files_page)
+        self.setPage(AgilentBatchWizard.CAL_PAGE_ID, self.cal_page)
 
 
 if __name__ == "__main__":
     app = QtWidgets.QApplication()
-    page = AgilentBatchFilesPage(
-        Path("/home/tom/Desktop/20221014_eliza_digests_hmi.b/")
-    )
+    page = AgilentBatchWizard(Path("/home/tom/Desktop/20221014_eliza_digests_hmi.b/"))
     page.show()
     app.exec()
