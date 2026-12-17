@@ -24,6 +24,38 @@ def is_agilent_batch(path: Path) -> bool:
     return False
 
 
+def read_xml_acquisition_method(
+    path: Path,
+) -> tuple[dict[str, str], list[dict[str, str]], list[dict[str, str]]]:
+    """Reads the AcqMethod.xml.
+
+    Args:
+        path: to AcqMethod.xml, in the Method folder
+
+    Returns:
+        acq method, elements, tunes
+    """
+
+    xml = ElementTree.parse(path)
+    ns = "{Acquistion}"
+    method = {}
+    elem = xml.find(f"{ns}AcquisitionMethod")
+    if elem is not None:
+        method = {child.tag.lstrip(ns): child.text or "" for child in elem}
+
+    elements = []
+    for elem in xml.iter(f"{ns}IcpmsElement"):
+        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
+        elements.append(tags)
+
+    tunes = []
+    for elem in xml.iter(f"{ns}IcpmsOptimize"):
+        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
+        tunes.append(tags)
+
+    return method, elements, tunes
+
+
 def read_xml_batch_log(path: Path) -> list[dict[str, str]]:
     """Reads the BatchLog.xml into a list of dictionaries.
 
@@ -39,9 +71,9 @@ def read_xml_batch_log(path: Path) -> list[dict[str, str]]:
 
     xml = ElementTree.parse(path)
     batch_log = []
-    for info in xml.iter("{BatchLog}BatchLogInfo"):
-        log = {child.tag.lstrip("{BatchLog}"): child.text or "" for child in info}
-        batch_log.append(log)
+    for elem in xml.iter("{BatchLog}BatchLogInfo"):
+        tags = {child.tag.lstrip("{BatchLog}"): child.text or "" for child in elem}
+        batch_log.append(tags)
     return batch_log
 
 
@@ -57,7 +89,7 @@ def read_xml_data_acquisition_method(
     'CalibrationID', 'LevelConcentration', LevelEnable', 'LevelName', 'LevelNameForDisplay'.
 
     Args:
-        path: to BatchLog.xml, in the Method folder
+        path: to DAMethod.batch.xml, in the Method folder
 
     Returns:
         tuple of two list of dicts
@@ -67,13 +99,13 @@ def read_xml_data_acquisition_method(
     ns = "{Quantitation}"
     targets = []
     calibrations = []
-    for target in xml.iter(f"{ns}TargetCompound"):
-        comp = {child.tag.lstrip(ns): child.text or "" for child in target}
-        targets.append(comp)
+    for elem in xml.iter(f"{ns}TargetCompound"):
+        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
+        targets.append(tags)
 
-    for cal in xml.iter(f"{ns}Calibration"):
-        level = {child.tag.lstrip(ns): child.text or "" for child in cal}
-        calibrations.append(level)
+    for elem in xml.iter(f"{ns}Calibration"):
+        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
+        calibrations.append(tags)
 
     return targets, calibrations
 
