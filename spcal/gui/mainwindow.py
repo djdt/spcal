@@ -1466,7 +1466,7 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         QtWidgets.QMessageBox.warning(
             self,
             "Restart Required",
-            "SPCal must be reset before the cahnge in color scheme can take effect.",
+            "SPCal must be reset before the change in color scheme can take effect.",
         )
 
     def setGraphColorPalette(self, action: QtGui.QAction):
