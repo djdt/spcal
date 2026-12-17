@@ -2,10 +2,134 @@
 # Copyright 2026 Thomas Lockwood
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
 import numpy as np
+
+
+@dataclass
+class BatchLogInfo:
+    batch_log_id: int
+    sample_log_id: int
+    acq_datetime: str
+    acq_result: str
+    data_file_name: str
+    dilution_result: float
+    operator_name: str
+    sample_name: str
+    sample_position: str
+    sample_type: str
+    calibration_level: int | None = None
+    error_message: str | None = None
+
+    @classmethod
+    def fromElement(cls, elem: ElementTree.Element, ns: str = "{BatchLog}"):
+        level = elem.findtext(f"{ns}CalibrationLevel")
+        return cls(
+            int(elem.findtext(f"{ns}BatchLogID", "-1")),
+            int(elem.findtext(f"{ns}SampleLogID", "-1")),
+            elem.findtext(f"{ns}AcqDateTime", "-1"),
+            elem.findtext(f"{ns}AcqResult", "-1"),
+            elem.findtext(f"{ns}DataFileName", ""),
+            float(elem.findtext(f"{ns}DilutionResult", "0.0")),
+            elem.findtext(f"{ns}OperatorName", ""),
+            elem.findtext(f"{ns}SampleName", ""),
+            elem.findtext(f"{ns}SamplePosition", ""),
+            elem.findtext(f"{ns}SampleType", ""),
+            int(level) if level is not None else None,
+            elem.findtext(f"{ns}ErrorMessage"),
+        )
+
+
+@dataclass
+class DACalibration:
+    batch_id: int
+    sample_id: int
+    compound_id: int
+    level_id: int
+    calibration_id: int
+    level_concentration: float
+    level_enable: bool
+    level_name: int
+    level_name_for_display: str
+
+    @classmethod
+    def fromElement(cls, elem: ElementTree.Element, ns: str = "{Quantitation}"):
+        return cls(
+            int(elem.findtext(f"{ns}BatchID", "-1")),
+            int(elem.findtext(f"{ns}SampleID", "-1")),
+            int(elem.findtext(f"{ns}CompoundID", "-1")),
+            int(elem.findtext(f"{ns}LevelID", "-1")),
+            int(elem.findtext(f"{ns}CalibrationID", "-1")),
+            float(elem.findtext(f"{ns}LevelConcentration", np.nan)),
+            elem.findtext(f"{ns}LevelEnable", "false").lower() == "true",
+            int(elem.findtext(f"{ns}LevelName", "-1")),
+            elem.findtext(f"{ns}LevelNameForDisplay", ""),
+        )
+
+
+# @dataclass
+# class IcpmsElementInfo:
+#     acq_id: int
+#     tune_id: int
+#     element_id: int
+#     mz: int
+#     detector_mode: str
+#     integration_time: float
+#     element_name: str
+#     acq_monitor: bool
+#
+#     @classmethod
+#     def fromElement(cls, elem: ElementTree.Element, ns: str = "{Acquistion}"):
+#         return cls(
+#             int(elem.findtext(f"{ns}AcqID", "-1")),
+#             int(elem.findtext(f"{ns}TuneID", "-1")),
+#             int(elem.findtext(f"{ns}ElementID", "-1")),
+#             int(elem.findtext(f"{ns}MZ", "-1")),
+#             elem.findtext(f"{ns}DetectorMode", ""),
+#             float(elem.findtext(f"{ns}IntegrationTime", "0.0")),
+#             elem.findtext(f"{ns}ElementName", ""),
+#             elem.findtext(f"{ns}AcqMonitor", "false").lower() == "true",
+#         )
+
+
+@dataclass
+class DATargetCompound:
+    """There are a lot more keys in this, but not really useful in SPCal"""
+
+    batch_id: int
+    sample_id: int
+    compound_id: int
+    compound_name: str
+    compound_type: str
+    concentration_units: str
+    istd_compound_id: int
+    istd_flag: bool
+    multiplier: float
+    mz: int
+    selected_mz: int
+    time_segment: int
+    tune_step: int
+
+    @classmethod
+    def fromElement(cls, elem: ElementTree.Element, ns: str = "{Quantitation}"):
+        return cls(
+            int(elem.findtext(f"{ns}BatchID", "-1")),
+            int(elem.findtext(f"{ns}SampleID", "-1")),
+            int(elem.findtext(f"{ns}CompoundID", "-1")),
+            elem.findtext(f"{ns}CompoundName", ""),
+            elem.findtext(f"{ns}CompoundType", ""),
+            elem.findtext(f"{ns}ConcentrationUnits", ""),
+            int(elem.findtext(f"{ns}ISTDCompoundID", "-1")),
+            elem.findtext(f"{ns}ISTDFlag", "false").lower() == "true",
+            float(elem.findtext(f"{ns}Multiplier", "1")),
+            int(elem.findtext(f"{ns}MZ", "0")),
+            int(elem.findtext(f"{ns}SelectedMZ", "-1")),
+            int(elem.findtext(f"{ns}TimeSegment", "-1")),
+            int(elem.findtext(f"{ns}TuneStep", "-1")),
+        )
 
 
 # === Batch .b ===
@@ -24,39 +148,38 @@ def is_agilent_batch(path: Path) -> bool:
     return False
 
 
-def read_xml_acquisition_method(
-    path: Path,
-) -> tuple[dict[str, str], list[dict[str, str]], list[dict[str, str]]]:
-    """Reads the AcqMethod.xml.
+# def read_xml_acquisition_method(
+#     path: Path,
+# ) -> tuple[dict[str, str], list[IcpmsElementInfo], list[dict[str, str]]]:
+#     """Reads the AcqMethod.xml.
+#
+#     Args:
+#         path: to AcqMethod.xml, in the Method folder
+#
+#     Returns:
+#         acq method, elements, tunes
+#     """
+#
+#     xml = ElementTree.parse(path)
+#     ns = "{Acquistion}"
+#     method = {}
+#     elem = xml.find(f"{ns}AcquisitionMethod")
+#     if elem is not None:
+#         method = {child.tag.lstrip(ns): child.text or "" for child in elem}
+#
+#     elements = []
+#     for elem in xml.iter(f"{ns}IcpmsElement"):
+#         elements.append(IcpmsElementInfo.fromElement(elem, ns))
+#
+#     tunes = []
+#     for elem in xml.iter(f"{ns}IcpmsOptimize"):
+#         tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
+#         tunes.append(tags)
+#
+#     return method, elements, tunes
 
-    Args:
-        path: to AcqMethod.xml, in the Method folder
 
-    Returns:
-        acq method, elements, tunes
-    """
-
-    xml = ElementTree.parse(path)
-    ns = "{Acquistion}"
-    method = {}
-    elem = xml.find(f"{ns}AcquisitionMethod")
-    if elem is not None:
-        method = {child.tag.lstrip(ns): child.text or "" for child in elem}
-
-    elements = []
-    for elem in xml.iter(f"{ns}IcpmsElement"):
-        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
-        elements.append(tags)
-
-    tunes = []
-    for elem in xml.iter(f"{ns}IcpmsOptimize"):
-        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
-        tunes.append(tags)
-
-    return method, elements, tunes
-
-
-def read_xml_batch_log(path: Path) -> list[dict[str, str]]:
+def read_xml_batch_log(path: Path) -> list[BatchLogInfo]:
     """Reads the BatchLog.xml into a list of dictionaries.
 
     Keys include 'BatchLogID', 'SampleLogID', 'AcqDateTime', 'AcqResult', 'DataFileName',
@@ -70,29 +193,22 @@ def read_xml_batch_log(path: Path) -> list[dict[str, str]]:
     """
 
     xml = ElementTree.parse(path)
-    batch_log = []
-    for elem in xml.iter("{BatchLog}BatchLogInfo"):
-        tags = {child.tag.lstrip("{BatchLog}"): child.text or "" for child in elem}
-        batch_log.append(tags)
-    return batch_log
+    ns = "{BatchLog}"
+    return [
+        BatchLogInfo.fromElement(elem, ns) for elem in xml.iter(f"{ns}BatchLogInfo")
+    ]
 
 
 def read_xml_data_acquisition_method(
     path: Path,
-) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """Reads the DAMethod.batch.xml into two lists of dictionaries.
-
-    The first contains 'TargetCompound's, including keys: 'BatchLogID', 'SampleLogID', 'CompoundID', 'CompoundName',
-    'CompoundType', 'ConcentrationUnits', 'ISTDCompoundID', 'ISTDFlag', 'Multiplier', 'MZ', 'SelectedMZ', "ISTDMZ'.
-
-    The second contains 'Calibration's including keys: 'BatchLogID', 'SampleLogID', 'CompoundID', 'LevelID',
-    'CalibrationID', 'LevelConcentration', LevelEnable', 'LevelName', 'LevelNameForDisplay'.
+) -> tuple[list[DATargetCompound], list[DACalibration]]:
+    """Reads the DAMethod.batch.xml.
 
     Args:
         path: to DAMethod.batch.xml, in the Method folder
 
     Returns:
-        tuple of two list of dicts
+        list of targets, list of calibrations
     """
 
     xml = ElementTree.parse(path)
@@ -100,12 +216,10 @@ def read_xml_data_acquisition_method(
     targets = []
     calibrations = []
     for elem in xml.iter(f"{ns}TargetCompound"):
-        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
-        targets.append(tags)
+        targets.append(DATargetCompound.fromElement(elem, ns))
 
     for elem in xml.iter(f"{ns}Calibration"):
-        tags = {child.tag.lstrip(ns): child.text or "" for child in elem}
-        calibrations.append(tags)
+        calibrations.append(DACalibration.fromElement(elem, ns))
 
     return targets, calibrations
 
