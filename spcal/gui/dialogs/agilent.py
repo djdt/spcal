@@ -1,5 +1,5 @@
 import typing
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import numpy as np
@@ -354,10 +354,16 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         if path is not None:
             self.loadBatchDirectory(path)
 
+    def isComplete(self) -> bool:
+        datafiles = self.getDataFiles()
+        return any(p.exists() for p in datafiles)
+
     def getDataFiles(self) -> list[Path]:
         root = Path(self.le_path.text())
         return [
-            root.joinpath(Path(x.data_file_name).name) for x in self.model.batch_log
+            root.joinpath(PureWindowsPath(x.data_file_name).name)
+            for x in self.model.batch_log
+            if x.acq_result == "Pass"
         ]
 
     def getLevels(self) -> list[int]:
@@ -386,11 +392,7 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         try:
             batch_log = read_xml_batch_log(path.joinpath("Method/BatchLog.xml"))
             batch_log = sorted(
-                (
-                    x
-                    for x in batch_log
-                    if x.data_file_name != "" and x.acq_result == "Pass"
-                ),
+                (x for x in batch_log if x.data_file_name != ""),
                 key=lambda x: x.sample_log_id,
             )
 
@@ -398,6 +400,8 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
             self.model.batch_log = batch_log
             self.model.endResetModel()
             self.le_path.setText(str(path))
+
+            self.datafilesChanged.emit()
 
         except FileNotFoundError:
             QtWidgets.QMessageBox.warning(
@@ -429,22 +433,26 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         layout.addWidget(self.table)
         self.setLayout(layout)
 
+        # TODO: need to decide if we bother importing and crunching all the standards,
+        # is that a user thing or something to do here?
+
     def initializePage(self):
         path = Path(self.field("batch.path"))
+        datafiles = self.field("batch.datafiles")
         levels = self.field("batch.levels")
 
         targets = []
         calibrations = []
-
         if path.joinpath("Method/DAMethod.batch.xml").exists():
             targets, calibrations = read_xml_data_acquisition_method(
                 path.joinpath("Method/DAMethod.batch.xml")
             )
-            isotopes = sorted({isotope_from_target_compound(tc) for tc in targets})
 
+        if len(targets) > 0:
+            isotopes = sorted({isotope_from_target_compound(tc) for tc in targets})
         else:
             isotopes = []
-            for datafile in self.field("batch.datafiles"):
+            for datafile in datafiles:
                 masses = datafile_mass_info(datafile)
                 for x in masses:
                     isotopes.append(ISOTOPE_TABLE[(x["name"], x["mz"])])
@@ -484,6 +492,6 @@ class AgilentBatchWizard(QtWidgets.QWizard):
 
 if __name__ == "__main__":
     app = QtWidgets.QApplication()
-    page = AgilentBatchWizard(Path("/home/tom/Desktop/20221014_eliza_digests_hmi.b/"))
+    page = AgilentBatchWizard(Path("/home/tom/Desktop/20261217_spcal_test_no_mod.b/"))
     page.show()
     app.exec()
