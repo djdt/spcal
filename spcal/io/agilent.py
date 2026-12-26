@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree
 
 import numpy as np
@@ -23,6 +23,11 @@ class BatchLogInfo:
     sample_type: str
     calibration_level: int | None = None
     error_message: str | None = None
+
+    def batchPath(self, root: Path) -> Path | None:
+        if self.data_file_name == "":
+            return None
+        return root.joinpath(PureWindowsPath(self.data_file_name).name)
 
     @classmethod
     def fromElement(cls, elem: ElementTree.Element, ns: str = "{BatchLog}"):
