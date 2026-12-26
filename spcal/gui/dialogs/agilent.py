@@ -12,11 +12,16 @@ from spcal.io.agilent import (
     BatchLogInfo,
     DATargetCompound,
     datafile_mass_info,
+    is_agilent_batch,
     read_datafile,
     read_xml_batch_log,
     read_xml_data_acquisition_method,
 )
 from spcal.isotope import ISOTOPE_TABLE, SPCalIsotope
+
+
+def isotope_from_target_compound(tc: DATargetCompound) -> SPCalIsotope:
+    return ISOTOPE_TABLE[(tc.compound_name, tc.mz)]
 
 
 class AgilentBatchModel(QtCore.QAbstractTableModel):
@@ -243,6 +248,8 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         self.table.setItemDelegateForColumn(3, AgilentCalibrationLevelDelegate())
         self.table.setModel(self.model)
 
+        self.model.dataChanged.connect(self.completeChanged)
+        self.model.dataChanged.connect(self.updateFinalPage)
         self.model.dataChanged.connect(self.batchLogChanged)
 
         layout_path = QtWidgets.QHBoxLayout()
@@ -264,16 +271,18 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
             self.loadBatchDirectory(path)
 
     def isComplete(self) -> bool:
-        datafiles = self.getDataFiles()
-        return any(p.exists() for p in datafiles)
+        if not self.le_path.hasAcceptableInput():
+            return False
 
-    def getDataFiles(self) -> list[Path]:
         root = Path(self.le_path.text())
-        return [
-            root.joinpath(PureWindowsPath(x.data_file_name).name)
-            for x in self.model.batch_log
-            if x.acq_result == "Pass"
-        ]
+        if not is_agilent_batch(root):
+            return False
+
+        for info in self.model.batch_log:
+            path = info.batchPath(root)
+            if path is not None and path.exists():
+                return True
+        return False
 
     def getBatchLog(self) -> list[BatchLogInfo]:
         return self.model.batch_log
@@ -283,15 +292,6 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         self.model.batch_log = batch_log
         self.model.endResetModel()
         self.batchLogChanged.emit()
-
-    def getLevels(self) -> list[int]:
-        return sorted(
-            {
-                x.calibration_level
-                for x in self.model.batch_log
-                if x.calibration_level is not None
-            }
-        )
 
     def dialogOpenBatch(self) -> QtWidgets.QFileDialog:
         dlg = QtWidgets.QFileDialog(self)
@@ -324,13 +324,20 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
                 "The selected directory did not appear to be an Agilent Batch",
             )
 
+    def updateFinalPage(self):
+        self.setFinalPage(self.nextId() == -1)
+
+    def nextId(self) -> int:
+        if any(
+            info.calibration_level is not None
+            and info.sample_type in ["CalBlk", "CalStd"]
+            for info in self.model.batch_log
+        ):
+            return AgilentBatchWizard.CAL_PAGE_ID
+        else:
+            return -1
+
     batchLogProp = QtCore.Property(list, getBatchLog, notify=batchLogChanged)
-    datafilesProp = QtCore.Property(list, getDataFiles, notify=datafilesChanged)
-    levelsProp = QtCore.Property(list, getLevels, notify=levelsChanged)
-
-
-def isotope_from_target_compound(tc: DATargetCompound) -> SPCalIsotope:
-    return ISOTOPE_TABLE[(tc.compound_name, tc.mz)]
 
 
 class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
