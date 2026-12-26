@@ -6,6 +6,7 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from spcal.gui.graphs.calibration import CalibrationView
+from spcal.gui.graphs.colors import current_graph_palette
 from spcal.gui.objects import DoubleOrEmptyValidator, IntOrEmptyValidator
 from spcal.io.agilent import (
     BatchLogInfo,
@@ -130,107 +131,6 @@ class AgilentBatchModel(QtCore.QAbstractTableModel):
         return False
 
 
-class AgilentCalibrationModel(QtCore.QAbstractTableModel):
-    def __init__(
-        self,
-        isotopes: list[SPCalIsotope],
-        levels: list[int],
-        array: np.ndarray | None = None,
-        editable: bool = True,
-        parent: QtCore.QObject | None = None,
-    ):
-        super().__init__(parent)
-        self.isotopes = isotopes
-        self.levels = levels
-
-        self.editable = editable
-
-        if array is None:
-            array = np.full((len(isotopes), len(levels)), np.nan)
-        self.array = array
-
-    def columnCount(
-        self,
-        parent: QtCore.QModelIndex | QtCore.QPersistentModelIndex | None = None,
-    ) -> int:
-        if parent is None:
-            parent = QtCore.QModelIndex()
-        if parent.isValid():
-            return 0
-        return len(self.levels)
-
-    def rowCount(
-        self,
-        parent: QtCore.QModelIndex | QtCore.QPersistentModelIndex | None = None,
-    ) -> int:
-        if parent is None:
-            parent = QtCore.QModelIndex()
-        if parent.isValid():
-            return 0
-        return len(self.isotopes)
-
-    def headerData(
-        self,
-        section: int,
-        orientation: QtCore.Qt.Orientation,
-        role: int = QtCore.Qt.ItemDataRole.DisplayRole,
-    ):
-        if role == QtCore.Qt.ItemDataRole.DisplayRole:
-            if orientation == QtCore.Qt.Orientation.Horizontal:
-                return self.levels[section]
-            else:
-                return str(self.isotopes[section])
-
-    def flags(
-        self, index: QtCore.QModelIndex | QtCore.QPersistentModelIndex
-    ) -> QtCore.Qt.ItemFlag:
-        flags = super().flags(index)
-        if index.isValid() and self.editable:
-            flags |= QtCore.Qt.ItemFlag.ItemIsEditable
-        return flags
-
-    def data(
-        self,
-        index: QtCore.QModelIndex | QtCore.QPersistentModelIndex,
-        role: int = QtCore.Qt.ItemDataRole.EditRole,
-    ) -> Any:
-        if not index.isValid():
-            return None
-
-        if role in [
-            QtCore.Qt.ItemDataRole.EditRole,
-            QtCore.Qt.ItemDataRole.DisplayRole,
-        ]:
-            value = self.array[index.row(), index.column()]
-            if role == QtCore.Qt.ItemDataRole.EditRole:
-                return value
-            if np.isnan(value):
-                return ""
-            else:
-                return str(value)
-
-    def setData(
-        self,
-        index: QtCore.QModelIndex | QtCore.QPersistentModelIndex,
-        value: Any,
-        role: int = QtCore.Qt.ItemDataRole.EditRole,
-    ) -> bool:
-        if not index.isValid():
-            return False
-
-        if role == QtCore.Qt.ItemDataRole.EditRole:
-            if value == "":
-                value = np.nan
-            else:
-                value = float(value)
-
-            self.array[index.row(), index.column()] = value
-            self.dataChanged.emit(index, index)
-            return True
-
-        return False
-
-
 class AgilentSampleTypeDelegate(QtWidgets.QStyledItemDelegate):
     def createEditor(
         self,
@@ -291,7 +191,7 @@ class AgilentCalibrationLevelDelegate(QtWidgets.QStyledItemDelegate):
         model.setData(index, editor.text(), QtCore.Qt.ItemDataRole.EditRole)
 
 
-class AgilentConcentrationDelegate(QtWidgets.QStyledItemDelegate):
+class DoubleOrEmptyDelegate(QtWidgets.QStyledItemDelegate):
     def createEditor(
         self,
         parent: QtWidgets.QWidget,
@@ -440,14 +340,15 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         self.setSubTitle("Calibration")
 
         self.calibration = CalibrationView()
+        self.levels: list[int] = []
+        self.isotopes: list[SPCalIsotope] = []
 
-        self.table_conc = QtWidgets.QTableView()
-        self.table_intensity = QtWidgets.QTableView()
-        self.table_conc.setItemDelegate(AgilentConcentrationDelegate())
-        self.model_conc = AgilentCalibrationModel([], [])
-        self.model_intensity = AgilentCalibrationModel([], [], editable=False)
-        self.table_conc.setModel(self.model_conc)
-        self.table_intensity.setModel(self.model_intensity)
+        self.table_conc = QtWidgets.QTableWidget()
+        self.table_intensity = QtWidgets.QTableWidget()
+        self.table_conc.setItemDelegate(DoubleOrEmptyDelegate())
+        self.table_intensity.setItemDelegate(DoubleOrEmptyDelegate())
+
+        self.table_conc.itemChanged.connect(self.updateCalibration)
 
         tabs = QtWidgets.QTabWidget()
         tabs.addTab(self.table_conc, "Concentrations")
@@ -458,53 +359,55 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         layout.addWidget(tabs)
         self.setLayout(layout)
 
-        # TODO: need to decide if we bother importing and crunching all the standards,
-        # is that a user thing or something to do here?
+    def updateCalibration(self):
+        self.calibration.clear()
 
-    # def readIntensities(self):
-    #     path = Path(self.field("batch.path"))
-    #     batch_log: list[BatchLogInfo] = self.field("batch.log")
-    #
-    #     for info in batch_log:
-    #         if info.calibration_level is not None:
-    #             signals, _, times = read_datafile(info.batchPath(path))
-    #             medians = np.median(signals, axis=0)
-    #             start_median = np.median(signals[: signals.shape[0] // 4], axis=0)
-    #             end_median = np.median(signals[-(signals.shape[0] // 4) :], axis=0)
-    #             event_time = np.median(np.diff(times))
-    #
-    #             # if any(abs(start_median - end_median) > medians * 0.05):  # 5 % drift
+        palette = current_graph_palette()
 
-    # def updateCalibration(self):
-    #     self.calibration.clear()
-    #
-    #     concs = self.model.concentrations
-    #     intensities = self.intensities()
-    #
-    #     for i, isotope in enumerate(self.model.isotopes):
-    #         nans = np.logical_or(np.isnan(concs[i]), np.isnan(intensities[i]))
-    #         x, y = concs[i][~nans], intensities[i][~nans]
-    #         if x.size == 0:
-    #             continue
-    #         elif x.size == 1:
-    #             x = np.concatenate(([0.0], x))
-    #             y = np.concatenate(([0.0], y))
-    #
-    #         brush = QtGui.QBrush(palette[i % len(palette)])
-    #
-    #         self.calibration.plot.drawScatter(
-    #             x, y, size=6.0 * self.devicePixelRatio(), brush=brush, name=str(isotope)
-    #         )
-    #
-    #         pen = QtGui.QPen(palette[i % len(palette)], 1.0 * self.devicePixelRatio())
-    #         pen.setCosmetic(True)
-    #         self.calibration.drawTrendline(x, y, pen=pen)
+        for row, isotope in enumerate(self.isotopes):
+            xs, ys = [], []
+            for col, _ in enumerate(self.levels):
+                item = self.table_conc.item(row, col)
+                if item is None:
+                    xs.append(np.nan)
+                else:
+                    xs.append(
+                        float(item.data(QtCore.Qt.ItemDataRole.EditRole) or np.nan)
+                    )
+
+                item = self.table_intensity.item(row, col)
+                if item is None:
+                    raise ValueError("intensity item should not be None")
+                else:
+                    ys.append(item.data(QtCore.Qt.ItemDataRole.EditRole) or np.nan)
+
+            nans = np.logical_or(np.isnan(xs), np.isnan(ys))
+            xs, ys = np.array(xs)[~nans], np.array(ys)[~nans]
+            if xs.size == 0:
+                continue
+            elif xs.size == 1:
+                xs = np.concatenate(([0.0], xs))
+                ys = np.concatenate(([0.0], ys))
+
+            brush = QtGui.QBrush(palette[row % len(palette)])
+
+            self.calibration.plot.drawScatter(
+                xs,
+                ys,
+                size=6.0 * self.devicePixelRatio(),
+                brush=brush,
+                name=str(isotope),
+            )
+
+            pen = QtGui.QPen(palette[row % len(palette)], 1.0 * self.devicePixelRatio())
+            pen.setCosmetic(True)
+            self.calibration.drawTrendline(xs, ys, pen=pen)
 
     def initializePage(self):
         path = Path(self.field("batch.path"))
         batch_log: list[BatchLogInfo] = self.field("batch.log")
 
-        levels = sorted(
+        self.levels = sorted(
             {
                 info.calibration_level
                 for info in batch_log
@@ -530,40 +433,62 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
                 for x in masses:
                     isotopes.add(ISOTOPE_TABLE[(x["name"], x["mz"])])
 
-        isotopes = sorted(isotopes)
-        concs = np.full((len(isotopes), len(levels)), np.nan)
-        intensities = np.full((len(isotopes), len(levels)), np.nan)
+        self.isotopes = sorted(isotopes)
+
+        self.table_conc.itemChanged.disconnect(self.updateCalibration)
+
+        for table in [self.table_conc, self.table_intensity]:
+            table.clear()
+            table.setRowCount(len(self.isotopes))
+            table.setColumnCount(len(self.levels))
 
         for cal in calibrations:
             for tc in targets:
                 if tc.compound_id == cal.compound_id:
                     isotope = isotope_from_target_compound(tc)
-                    concs[isotopes.index(isotope), levels.index(cal.level_name)] = (
-                        cal.level_concentration
+                    item = QtWidgets.QTableWidgetItem()
+                    item.setData(
+                        QtCore.Qt.ItemDataRole.EditRole, float(cal.level_concentration)
+                    )
+                    self.table_conc.setItem(
+                        self.isotopes.index(isotope),
+                        self.levels.index(cal.level_name),
+                        item,
                     )
 
         for info in batch_log:
             df = info.batchPath(path)
             if info.calibration_level is None or df is None:
                 continue
+            # TODO: update during CPS rewrite of response
             signals, masses, times = read_datafile(df)
             for i, mass in enumerate(masses):
-                intensities[
-                    isotopes.index(ISOTOPE_TABLE[(mass["name"], mass["mz"])]),
-                    levels.index(info.calibration_level),
-                ] = np.nanmean(signals[:, i])
+                mean = np.nanmean(signals[:, i])
+                start_mean = np.nanmean(signals[: signals.shape[0] // 5, i])
+                end_mean = np.nanmean(
+                    np.nanmean(signals[-(signals.shape[0] // 5) :, i])
+                )
+                item = QtWidgets.QTableWidgetItem()
+                item.setData(QtCore.Qt.ItemDataRole.EditRole, float(mean))
+                item.setFlags(item.flags() & ~QtCore.Qt.ItemFlag.ItemIsEditable)
 
-        self.model_conc.beginResetModel()
-        self.model_conc.isotopes = isotopes
-        self.model_conc.levels = levels
-        self.model_conc.array = concs
-        self.model_conc.endResetModel()
+                row = self.isotopes.index(ISOTOPE_TABLE[(mass["name"], mass["mz"])])
+                col = self.levels.index(info.calibration_level)
 
-        self.model_intensity.beginResetModel()
-        self.model_intensity.isotopes = isotopes
-        self.model_intensity.levels = levels
-        self.model_intensity.array = intensities
-        self.model_intensity.endResetModel()
+                if abs(end_mean - start_mean) > mean * 0.1:
+                    item.setIcon(QtGui.QIcon.fromTheme("flag-red"))
+                    item.setToolTip("Drift detected")
+
+                    conc_item = self.table_conc.item(row, col)
+                    if conc_item is None:
+                        conc_item = QtWidgets.QTableWidgetItem()
+                        self.table_conc.setItem(row, col, conc_item)
+                    conc_item.setIcon(QtGui.QIcon.fromTheme("flag-red"))
+                    conc_item.setToolTip("Drift detected")
+
+                self.table_intensity.setItem(row, col, item)
+
+        self.table_conc.itemChanged.connect(self.updateCalibration)
 
 
 class AgilentBatchWizard(QtWidgets.QWizard):
