@@ -3,13 +3,15 @@ from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import numpy as np
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
+from spcal.gui.graphs.calibration import CalibrationView
 from spcal.gui.objects import DoubleOrEmptyValidator, IntOrEmptyValidator
 from spcal.io.agilent import (
     BatchLogInfo,
     DATargetCompound,
     datafile_mass_info,
+    read_datafile,
     read_xml_batch_log,
     read_xml_data_acquisition_method,
 )
@@ -128,21 +130,24 @@ class AgilentBatchModel(QtCore.QAbstractTableModel):
         return False
 
 
-class AgilentConcentrationModel(QtCore.QAbstractTableModel):
+class AgilentCalibrationModel(QtCore.QAbstractTableModel):
     def __init__(
         self,
         isotopes: list[SPCalIsotope],
         levels: list[int],
-        concentrations: np.ndarray | None = None,
+        array: np.ndarray | None = None,
+        editable: bool = True,
         parent: QtCore.QObject | None = None,
     ):
         super().__init__(parent)
         self.isotopes = isotopes
         self.levels = levels
 
-        if concentrations is None:
-            concentrations = np.full((len(isotopes), len(levels)), np.nan)
-        self.concentrations = concentrations
+        self.editable = editable
+
+        if array is None:
+            array = np.full((len(isotopes), len(levels)), np.nan)
+        self.array = array
 
     def columnCount(
         self,
@@ -180,7 +185,7 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
         self, index: QtCore.QModelIndex | QtCore.QPersistentModelIndex
     ) -> QtCore.Qt.ItemFlag:
         flags = super().flags(index)
-        if index.isValid():
+        if index.isValid() and self.editable:
             flags |= QtCore.Qt.ItemFlag.ItemIsEditable
         return flags
 
@@ -196,7 +201,7 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             QtCore.Qt.ItemDataRole.EditRole,
             QtCore.Qt.ItemDataRole.DisplayRole,
         ]:
-            value = self.concentrations[index.row(), index.column()]
+            value = self.array[index.row(), index.column()]
             if role == QtCore.Qt.ItemDataRole.EditRole:
                 return value
             if np.isnan(value):
@@ -219,7 +224,7 @@ class AgilentConcentrationModel(QtCore.QAbstractTableModel):
             else:
                 value = float(value)
 
-            self.concentrations[index.row(), index.column()] = value
+            self.array[index.row(), index.column()] = value
             self.dataChanged.emit(index, index)
             return True
 
@@ -318,6 +323,7 @@ class AgilentConcentrationDelegate(QtWidgets.QStyledItemDelegate):
 
 class AgilentBatchFilesPage(QtWidgets.QWizardPage):
     datafilesChanged = QtCore.Signal()
+    batchLogChanged = QtCore.Signal()
     levelsChanged = QtCore.Signal()
 
     def __init__(
@@ -337,6 +343,8 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         self.table.setItemDelegateForColumn(3, AgilentCalibrationLevelDelegate())
         self.table.setModel(self.model)
 
+        self.model.dataChanged.connect(self.batchLogChanged)
+
         layout_path = QtWidgets.QHBoxLayout()
         layout_path.addWidget(QtWidgets.QLabel("Batch:"), 0)
         layout_path.addWidget(self.le_path, 1)
@@ -348,6 +356,7 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
         self.setLayout(layout)
 
         self.registerField("batch.path", self.le_path)
+        self.registerField("batch.log", self, "batchLogProp")
         self.registerField("batch.datafiles", self, "datafilesProp")
         self.registerField("batch.levels", self, "levelsProp")
 
@@ -365,6 +374,15 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
             for x in self.model.batch_log
             if x.acq_result == "Pass"
         ]
+
+    def getBatchLog(self) -> list[BatchLogInfo]:
+        return self.model.batch_log
+
+    def setBatchLog(self, batch_log: list[BatchLogInfo]):
+        self.model.beginResetModel()
+        self.model.batch_log = batch_log
+        self.model.endResetModel()
+        self.batchLogChanged.emit()
 
     def getLevels(self) -> list[int]:
         return sorted(
@@ -396,12 +414,8 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
                 key=lambda x: x.sample_log_id,
             )
 
-            self.model.beginResetModel()
-            self.model.batch_log = batch_log
-            self.model.endResetModel()
             self.le_path.setText(str(path))
-
-            self.datafilesChanged.emit()
+            self.setBatchLog(batch_log)
 
         except FileNotFoundError:
             QtWidgets.QMessageBox.warning(
@@ -410,6 +424,7 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
                 "The selected directory did not appear to be an Agilent Batch",
             )
 
+    batchLogProp = QtCore.Property(list, getBatchLog, notify=batchLogChanged)
     datafilesProp = QtCore.Property(list, getDataFiles, notify=datafilesChanged)
     levelsProp = QtCore.Property(list, getLevels, notify=levelsChanged)
 
@@ -424,41 +439,101 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         self.setTitle("Agilent Batch Wizard")
         self.setSubTitle("Calibration")
 
-        self.table = QtWidgets.QTableView()
-        self.table.setItemDelegate(AgilentConcentrationDelegate())
-        self.model = AgilentConcentrationModel([], [])
-        self.table.setModel(self.model)
+        self.calibration = CalibrationView()
+
+        self.table_conc = QtWidgets.QTableView()
+        self.table_intensity = QtWidgets.QTableView()
+        self.table_conc.setItemDelegate(AgilentConcentrationDelegate())
+        self.model_conc = AgilentCalibrationModel([], [])
+        self.model_intensity = AgilentCalibrationModel([], [], editable=False)
+        self.table_conc.setModel(self.model_conc)
+        self.table_intensity.setModel(self.model_intensity)
+
+        tabs = QtWidgets.QTabWidget()
+        tabs.addTab(self.table_conc, "Concentrations")
+        tabs.addTab(self.table_intensity, "Intensities")
 
         layout = QtWidgets.QVBoxLayout()
-        layout.addWidget(self.table)
+        layout.addWidget(self.calibration)
+        layout.addWidget(tabs)
         self.setLayout(layout)
 
         # TODO: need to decide if we bother importing and crunching all the standards,
         # is that a user thing or something to do here?
 
+    # def readIntensities(self):
+    #     path = Path(self.field("batch.path"))
+    #     batch_log: list[BatchLogInfo] = self.field("batch.log")
+    #
+    #     for info in batch_log:
+    #         if info.calibration_level is not None:
+    #             signals, _, times = read_datafile(info.batchPath(path))
+    #             medians = np.median(signals, axis=0)
+    #             start_median = np.median(signals[: signals.shape[0] // 4], axis=0)
+    #             end_median = np.median(signals[-(signals.shape[0] // 4) :], axis=0)
+    #             event_time = np.median(np.diff(times))
+    #
+    #             # if any(abs(start_median - end_median) > medians * 0.05):  # 5 % drift
+
+    # def updateCalibration(self):
+    #     self.calibration.clear()
+    #
+    #     concs = self.model.concentrations
+    #     intensities = self.intensities()
+    #
+    #     for i, isotope in enumerate(self.model.isotopes):
+    #         nans = np.logical_or(np.isnan(concs[i]), np.isnan(intensities[i]))
+    #         x, y = concs[i][~nans], intensities[i][~nans]
+    #         if x.size == 0:
+    #             continue
+    #         elif x.size == 1:
+    #             x = np.concatenate(([0.0], x))
+    #             y = np.concatenate(([0.0], y))
+    #
+    #         brush = QtGui.QBrush(palette[i % len(palette)])
+    #
+    #         self.calibration.plot.drawScatter(
+    #             x, y, size=6.0 * self.devicePixelRatio(), brush=brush, name=str(isotope)
+    #         )
+    #
+    #         pen = QtGui.QPen(palette[i % len(palette)], 1.0 * self.devicePixelRatio())
+    #         pen.setCosmetic(True)
+    #         self.calibration.drawTrendline(x, y, pen=pen)
+
     def initializePage(self):
         path = Path(self.field("batch.path"))
-        datafiles = self.field("batch.datafiles")
-        levels = self.field("batch.levels")
+        batch_log: list[BatchLogInfo] = self.field("batch.log")
 
-        targets = []
-        calibrations = []
+        levels = sorted(
+            {
+                info.calibration_level
+                for info in batch_log
+                if info.calibration_level is not None
+            }
+        )
+
+        targets, calibrations = [], []
         if path.joinpath("Method/DAMethod.batch.xml").exists():
             targets, calibrations = read_xml_data_acquisition_method(
                 path.joinpath("Method/DAMethod.batch.xml")
             )
 
         if len(targets) > 0:
-            isotopes = sorted({isotope_from_target_compound(tc) for tc in targets})
+            isotopes = {isotope_from_target_compound(tc) for tc in targets}
         else:
-            isotopes = []
-            for datafile in datafiles:
-                masses = datafile_mass_info(datafile)
+            isotopes = set()
+            for info in batch_log:
+                df = info.batchPath(path)
+                if info.calibration_level is None or df is None:
+                    continue
+                masses = datafile_mass_info(df)
                 for x in masses:
-                    isotopes.append(ISOTOPE_TABLE[(x["name"], x["mz"])])
-            isotopes = sorted(set(isotopes))
+                    isotopes.add(ISOTOPE_TABLE[(x["name"], x["mz"])])
 
+        isotopes = sorted(isotopes)
         concs = np.full((len(isotopes), len(levels)), np.nan)
+        intensities = np.full((len(isotopes), len(levels)), np.nan)
+
         for cal in calibrations:
             for tc in targets:
                 if tc.compound_id == cal.compound_id:
@@ -467,11 +542,28 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
                         cal.level_concentration
                     )
 
-        self.model.beginResetModel()
-        self.model.isotopes = isotopes
-        self.model.levels = levels
-        self.model.concentrations = concs
-        self.model.endResetModel()
+        for info in batch_log:
+            df = info.batchPath(path)
+            if info.calibration_level is None or df is None:
+                continue
+            signals, masses, times = read_datafile(df)
+            for i, mass in enumerate(masses):
+                intensities[
+                    isotopes.index(ISOTOPE_TABLE[(mass["name"], mass["mz"])]),
+                    levels.index(info.calibration_level),
+                ] = np.nanmean(signals[:, i])
+
+        self.model_conc.beginResetModel()
+        self.model_conc.isotopes = isotopes
+        self.model_conc.levels = levels
+        self.model_conc.array = concs
+        self.model_conc.endResetModel()
+
+        self.model_intensity.beginResetModel()
+        self.model_intensity.isotopes = isotopes
+        self.model_intensity.levels = levels
+        self.model_intensity.array = intensities
+        self.model_intensity.endResetModel()
 
 
 class AgilentBatchWizard(QtWidgets.QWizard):
