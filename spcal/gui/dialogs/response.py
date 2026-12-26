@@ -9,7 +9,7 @@ from spcal.calc import weighted_linreg
 from spcal.datafile import SPCalDataFile
 from spcal.gui.dialogs.io.base import ImportDialogBase
 from spcal.gui.graphs.calibration import CalibrationView
-from spcal.gui.graphs.colors import palettes_for_scheme
+from spcal.gui.graphs.colors import current_graph_palette
 from spcal.gui.graphs.particle import ParticleView
 from spcal.gui.io import (
     get_import_dialog_for_path,
@@ -297,43 +297,10 @@ class ResponseDialog(QtWidgets.QDialog):
         self.model_intensity.isotopes = new_isotopes
         self.model_intensity.endResetModel()
 
-    def customColors(self) -> list[QtGui.QColor]:
-        settings = QtCore.QSettings()
-        colors = []
-        for i in range(settings.beginReadArray("CustomColors")):
-            settings.setArrayIndex(i)
-            color = settings.value("Color", QtGui.QColor(0, 0, 0))
-            assert isinstance(color, QtGui.QColor)
-            colors.append(color)
-
-        if len(colors) == 0:
-            colors.append(QtGui.QColor(0, 0, 0))
-        return colors
-
-    def currentColorScheme(self) -> QtCore.Qt.ColorScheme:
-        if (
-            self.palette().window().color().lightness()
-            > self.palette().windowText().color().lightness()
-        ):
-            return QtCore.Qt.ColorScheme.Light
-        else:
-            return QtCore.Qt.ColorScheme.Dark
-
-    def currentGraphColorPalette(self) -> list[QtGui.QColor]:
-        palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
-
-        if palette_name == "Custom":
-            return self.customColors()
-        else:
-            palettes = palettes_for_scheme(self.currentColorScheme())
-            if palette_name not in palettes:
-                palette_name = next(iter(palettes.keys()))
-            return palettes[palette_name]
-
     def updateCalibration(self):
         self.calibration.clear()
 
-        palette = self.currentGraphColorPalette()
+        palette = current_graph_palette()
 
         concs = self.concentrations()
         intensities = self.intensities()

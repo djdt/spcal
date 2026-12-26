@@ -1,5 +1,7 @@
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from spcal.gui.util import current_color_scheme
+
 IBM_CARBON_LIGHT = [
     QtGui.QColor("#6929c4"),  # Purple 70
     QtGui.QColor("#1192e8"),  # Cyan 50
@@ -141,9 +143,38 @@ BRUSH_STYLES = [
 ]
 
 
+def custom_colors() -> list[QtGui.QColor]:
+    settings = QtCore.QSettings()
+    colors = []
+    for i in range(settings.beginReadArray("CustomColors")):
+        settings.setArrayIndex(i)
+        color = settings.value("Color", QtGui.QColor(0, 0, 0))
+        assert isinstance(color, QtGui.QColor)
+        colors.append(color)
+
+    if len(colors) == 0:
+        colors.append(QtGui.QColor(0, 0, 0))
+    return colors
+
+
+def current_graph_palette() -> list[QtGui.QColor]:
+    palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
+
+    if palette_name == "Custom":
+        return custom_colors()
+    else:
+        palettes = palettes_for_scheme(current_color_scheme())
+        if palette_name not in palettes:
+            palette_name = next(iter(palettes.keys()))
+        return palettes[palette_name]
+
+
 def palettes_for_scheme(
-    scheme: str | QtCore.Qt.ColorScheme,
+    scheme: str | QtCore.Qt.ColorScheme | None,
 ) -> dict[str, list[QtGui.QColor]]:
+    if scheme is None:
+        scheme = current_color_scheme()
+
     if scheme == QtCore.Qt.ColorScheme.Light or scheme == "light":
         return {
             "IBM Carbon": IBM_CARBON_LIGHT,

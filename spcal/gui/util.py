@@ -1,6 +1,16 @@
 from collections.abc import Callable
 
-from PySide6 import QtCore, QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
+
+
+def current_color_scheme() -> QtCore.Qt.ColorScheme:
+    if (
+        QtWidgets.QApplication.palette().window().color().lightness()
+        > QtWidgets.QApplication.palette().windowText().color().lightness()
+    ):
+        return QtCore.Qt.ColorScheme.Light
+    else:
+        return QtCore.Qt.ColorScheme.Dark
 
 
 def create_action(

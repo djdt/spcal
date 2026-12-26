@@ -34,6 +34,8 @@ from spcal.gui.docks.outputs import SPCalOutputsDock
 from spcal.gui.docks.toolbar import SPCalOptionsToolBar, SPCalViewToolBar
 from spcal.gui.graphs.colors import (
     BRUSH_STYLES,
+    current_graph_palette,
+    custom_colors,
     icon_for_color_palette,
     palettes_for_scheme,
 )
@@ -45,7 +47,7 @@ from spcal.gui.io import (
     is_spcal_session_path,
 )
 from spcal.gui.log import LoggingDialog
-from spcal.gui.util import create_action
+from spcal.gui.util import create_action, current_color_scheme
 from spcal.io.agilent import is_agilent_datafile
 from spcal.io.session import decode_json_method, save_session_json
 from spcal.isotope import SPCalIsotope, SPCalIsotopeBase, SPCalIsotopeExpression
@@ -464,7 +466,6 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             if scheme == current_scheme:
                 action.setChecked(True)
 
-        current_scheme = self.currentColorScheme()
         self.action_color_scheme.triggered.connect(self.setColorScheme)
 
         current_palette = settings.value("GraphColorPalette", "IBM Carbon")
@@ -472,10 +473,11 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         icon_size = self.style().pixelMetric(
             QtWidgets.QStyle.PixelMetric.PM_SmallIconSize
         )
-        for palette in palettes_for_scheme(current_scheme):
+        color_scheme = current_color_scheme()
+        for palette in palettes_for_scheme(color_scheme):
             action = self.action_color_palette.addAction(palette)
             action.setIcon(
-                icon_for_color_palette(palette, current_scheme, icon_size, icon_size)
+                icon_for_color_palette(palette, color_scheme, icon_size, icon_size)
             )
             action.setCheckable(True)
             if palette == current_palette:
@@ -879,43 +881,11 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
         self.updateOutputs()
 
     # drawing
-    def customColors(self) -> list[QtGui.QColor]:
-        settings = QtCore.QSettings()
-        colors = []
-        for i in range(settings.beginReadArray("CustomColors")):
-            settings.setArrayIndex(i)
-            color = settings.value("Color", QtGui.QColor(0, 0, 0))
-            assert isinstance(color, QtGui.QColor)
-            colors.append(color)
-
-        if len(colors) == 0:
-            colors.append(QtGui.QColor(0, 0, 0))
-        return colors
-
-    def currentColorScheme(self) -> QtCore.Qt.ColorScheme:
-        if (
-            self.palette().window().color().lightness()
-            > self.palette().windowText().color().lightness()
-        ):
-            return QtCore.Qt.ColorScheme.Light
-        else:
-            return QtCore.Qt.ColorScheme.Dark
-
-    def currentGraphColorPalette(self) -> list[QtGui.QColor]:
-        palette_name = str(QtCore.QSettings().value("GraphColorPalette", "IBM Carbon"))
-
-        if palette_name == "Custom":
-            return self.customColors()
-        else:
-            palettes = palettes_for_scheme(self.currentColorScheme())
-            if palette_name not in palettes:
-                palette_name = next(iter(palettes.keys()))
-            return palettes[palette_name]
 
     def styleForResult(
         self, result: SPCalProcessingResult
     ) -> tuple[QtGui.QPen, QtGui.QBrush]:
-        palette = self.currentGraphColorPalette()
+        palette = current_graph_palette()
 
         idx = self.outputs.rowForResult(result)
 
@@ -1110,7 +1080,7 @@ class SPCalMainWindow(QtWidgets.QMainWindow):
             settings.setValue("GraphColorScheme", "Custom")
             self.redraw()
 
-        dlg = ColorDialog(colors=self.customColors(), parent=self)
+        dlg = ColorDialog(colors=custom_colors(), parent=self)
         dlg.colorsSelected.connect(set_custom_colors)
         dlg.open()
         return dlg
