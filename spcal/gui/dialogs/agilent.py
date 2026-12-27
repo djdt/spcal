@@ -1,12 +1,16 @@
 import typing
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from spcal.datafile import SPCalAgilentDataFile
 from spcal.gui.graphs.calibration import CalibrationView
 from spcal.gui.graphs.colors import current_graph_palette
+from spcal.gui.modelviews.basic import BasicTableView
+from spcal.gui.modelviews.response import ConcentrationModel, IntensityModel
+from spcal.gui.modelviews.values import ValueWidgetDelegate
 from spcal.gui.objects import DoubleOrEmptyValidator, IntOrEmptyValidator
 from spcal.io.agilent import (
     BatchLogInfo,
@@ -18,6 +22,7 @@ from spcal.io.agilent import (
     read_xml_data_acquisition_method,
 )
 from spcal.isotope import ISOTOPE_TABLE, SPCalIsotope
+from spcal.siunits import mass_concentration_units
 
 
 def isotope_from_target_compound(tc: DATargetCompound) -> SPCalIsotope:
@@ -350,20 +355,40 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         self.levels: list[int] = []
         self.isotopes: list[SPCalIsotope] = []
 
-        self.table_conc = QtWidgets.QTableWidget()
-        self.table_intensity = QtWidgets.QTableWidget()
-        self.table_conc.setItemDelegate(DoubleOrEmptyDelegate())
-        self.table_intensity.setItemDelegate(DoubleOrEmptyDelegate())
+        self.model_concs = ConcentrationModel()
+        self.model_intensity = IntensityModel()
 
-        self.table_conc.itemChanged.connect(self.updateCalibration)
+        sf = int(QtCore.QSettings().value("SigFigs", 4))  # type: ignore
+
+        self.table_concs = BasicTableView()
+        self.table_concs.setModel(self.model_concs)
+
+        self.table_intensity = BasicTableView()
+        self.table_intensity.setModel(self.model_intensity)
+
+        for table in [self.table_concs, self.table_intensity]:
+            table.setItemDelegate(ValueWidgetDelegate(sigfigs=sf))
+            table.setSizeAdjustPolicy(
+                QtWidgets.QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents
+            )
+
+        self.model_intensity.dataChanged.connect(self.updateCalibration)
+
+        self.model_concs.dataChanged.connect(self.completeChanged)
+        self.model_concs.dataChanged.connect(self.updateCalibration)
+
+        self.combo_unit = QtWidgets.QComboBox()
+        self.combo_unit.addItems(list(mass_concentration_units.keys()))
+        self.combo_unit.setCurrentText("µg/L")
 
         tabs = QtWidgets.QTabWidget()
-        tabs.addTab(self.table_conc, "Concentrations")
+        tabs.addTab(self.table_concs, "Concentrations")
         tabs.addTab(self.table_intensity, "Intensities")
 
         layout = QtWidgets.QVBoxLayout()
-        layout.addWidget(self.calibration)
-        layout.addWidget(tabs)
+        layout.addWidget(self.calibration, 1)
+        layout.addWidget(tabs, 0)
+        layout.addWidget(self.combo_unit, 0, QtCore.Qt.AlignmentFlag.AlignRight)
         self.setLayout(layout)
 
     def updateCalibration(self):
@@ -411,91 +436,130 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
             self.calibration.drawTrendline(xs, ys, pen=pen)
 
     def initializePage(self):
-        path = Path(self.field("batch.path"))
+        root = Path(self.field("batch.path"))
         batch_log: list[BatchLogInfo] = self.field("batch.log")
 
-        self.levels = sorted(
-            {
-                info.calibration_level
-                for info in batch_log
-                if info.calibration_level is not None
-            }
-        )
+        # self.levels = sorted(
+        #     {
+        #         info.calibration_level
+        #         for info in batch_log
+        #         if info.calibration_level is not None
+        #     }
+        # )
 
         targets, calibrations = [], []
-        if path.joinpath("Method/DAMethod.batch.xml").exists():
+        if root.joinpath("Method/DAMethod.batch.xml").exists():
             targets, calibrations = read_xml_data_acquisition_method(
-                path.joinpath("Method/DAMethod.batch.xml")
+                root.joinpath("Method/DAMethod.batch.xml")
             )
 
-        if len(targets) > 0:
-            isotopes = {isotope_from_target_compound(tc) for tc in targets}
-        else:
-            isotopes = set()
-            for info in batch_log:
-                df = info.batchPath(path)
-                if info.calibration_level is None or df is None:
-                    continue
-                masses = datafile_mass_info(df)
-                for x in masses:
-                    isotopes.add(ISOTOPE_TABLE[(x["name"], x["mz"])])
-
-        self.isotopes = sorted(isotopes)
-
-        self.table_conc.itemChanged.disconnect(self.updateCalibration)
-
-        for table in [self.table_conc, self.table_intensity]:
-            table.clear()
-            table.setRowCount(len(self.isotopes))
-            table.setColumnCount(len(self.levels))
-
-        for cal in calibrations:
-            for tc in targets:
-                if tc.compound_id == cal.compound_id:
-                    isotope = isotope_from_target_compound(tc)
-                    item = QtWidgets.QTableWidgetItem()
-                    item.setData(
-                        QtCore.Qt.ItemDataRole.EditRole, float(cal.level_concentration)
-                    )
-                    self.table_conc.setItem(
-                        self.isotopes.index(isotope),
-                        self.levels.index(cal.level_name),
-                        item,
-                    )
+        isotopes = set()
+        datafiles: list[tuple[int, SPCalAgilentDataFile]] = []
 
         for info in batch_log:
-            df = info.batchPath(path)
-            if info.calibration_level is None or df is None:
+            path = info.batchPath(root)
+            if info.calibration_level is None or path is None:
                 continue
-            # TODO: update during CPS rewrite of response
-            signals, masses, times = read_datafile(df)
-            for i, mass in enumerate(masses):
-                mean = np.nanmean(signals[:, i])
-                start_mean = np.nanmean(signals[: signals.shape[0] // 5, i])
-                end_mean = np.nanmean(
-                    np.nanmean(signals[-(signals.shape[0] // 5) :, i])
-                )
-                item = QtWidgets.QTableWidgetItem()
-                item.setData(QtCore.Qt.ItemDataRole.EditRole, float(mean))
-                item.setFlags(item.flags() & ~QtCore.Qt.ItemFlag.ItemIsEditable)
+            df = SPCalAgilentDataFile.load(path)
+            isotopes = isotopes.union(df.isotopes)
+            datafiles.append((info.calibration_level, df))
 
-                row = self.isotopes.index(ISOTOPE_TABLE[(mass["name"], mass["mz"])])
-                col = self.levels.index(info.calibration_level)
+        isotopes = sorted(isotopes)
+        self.model_concs.beginResetModel()
+        self.model_intensity.beginResetModel()
+        self.model_concs.isotopes = isotopes
+        self.model_intensity.isotopes = isotopes
 
-                if abs(end_mean - start_mean) > mean * 0.1:
-                    item.setIcon(QtGui.QIcon.fromTheme("flag-red"))
-                    item.setToolTip("Drift detected")
+        for level, df in datafiles:
+            # for level, df in sorted(datafiles, key=lambda level, _: level):
+            self.model_concs.concentrations[df] = {}
+            self.model_intensity.intensities[df] = {}
 
-                    conc_item = self.table_conc.item(row, col)
-                    if conc_item is None:
-                        conc_item = QtWidgets.QTableWidgetItem()
-                        self.table_conc.setItem(row, col, conc_item)
-                    conc_item.setIcon(QtGui.QIcon.fromTheme("flag-red"))
-                    conc_item.setToolTip("Drift detected")
+            for cal in calibrations:
+                for tc in targets:
+                    if tc.compound_id == cal.compound_id == level:
+                        self.model_concs.concentrations[df][
+                            isotope_from_target_compound(tc)
+                        ] = cal.level_concentration
+                        # TODO: check unit format in agilent files and match
+                        self.combo_unit.setCurrentText(tc.concentration_units)
 
-                self.table_intensity.setItem(row, col, item)
+        self.model_concs.endResetModel()
+        self.model_intensity.endResetModel()
+        ##
+        ## self.table_conc.itemChanged.disconnect(self.updateCalibration)
+        ##
+        ## for table in [self.table_conc, self.table_intensity]:
+        ##     table.clear()
+        ##     table.setRowCount(len(self.isotopes))
+        ##     table.setColumnCount(len(self.levels))
+        ##
+        ## for cal in calibrations:
+        ##     for tc in targets:
+        ##         if tc.compound_id == cal.compound_id:
+        ##             isotope = isotope_from_target_compound(tc)
+        ##             item = QtWidgets.QTableWidgetItem()
+        ##             item.setData(
+        ##                 QtCore.Qt.ItemDataRole.EditRole, float(cal.level_concentration)
+        ##             )
+        ##             self.table_conc.setItem(
+        ##                 self.isotopes.index(isotope),
+        ##                 self.levels.index(cal.level_name),
+        ##                 item,
+        ##             )
+        #
+        # for info in batch_log:
+        #    path = info.batchPath(root)
+        #    if info.calibration_level is None or path is None:
+        #        continue
+        #    # TODO: update during CPS rewrite of response
+        #    signals, masses, times = read_datafile(path)
+        #    for i, mass in enumerate(masses):
+        #        mean = np.nanmean(signals[:, i])
+        #        start_mean = np.nanmean(signals[: signals.shape[0] // 5, i])
+        #        end_mean = np.nanmean(
+        #            np.nanmean(signals[-(signals.shape[0] // 5) :, i])
+        #        )
+        #        item = QtWidgets.QTableWidgetItem()
+        #        item.setData(QtCore.Qt.ItemDataRole.EditRole, float(mean))
+        #        item.setFlags(item.flags() & ~QtCore.Qt.ItemFlag.ItemIsEditable)
+        #
+        #        row = self.isotopes.index(ISOTOPE_TABLE[(mass["name"], mass["mz"])])
+        #        col = self.levels.index(info.calibration_level)
+        #
+        #        if abs(end_mean - start_mean) > mean * 0.1:
+        #            item.setIcon(QtGui.QIcon.fromTheme("flag-red"))
+        #            item.setToolTip("Drift detected")
+        #
+        #            conc_item = self.table_conc.item(row, col)
+        #            if conc_item is None:
+        #                conc_item = QtWidgets.QTableWidgetItem()
+        #                self.table_conc.setItem(row, col, conc_item)
+        #            conc_item.setIcon(QtGui.QIcon.fromTheme("flag-red"))
+        #            conc_item.setToolTip("Drift detected")
+        #
+        #        self.table_intensity.setItem(row, col, item)
 
-        self.table_conc.itemChanged.connect(self.updateCalibration)
+        # self.table_conc.itemChanged.connect(self.updateCalibration)
+
+    def getResponses(self) -> dict[SPCalIsotope, float]:
+        for isotope in self.isotopes:
+            concs
+            pass
+
+    def calibrationResult(
+        self, x: np.ndarray, y: np.ndarray
+    ) -> tuple[float | None, float | None, float | None, float | None]:
+        factor = mass_concentration_units[self.combo_unit.currentText()]
+
+        nans = np.logical_or(np.isnan(x), np.isnan(y))
+        x, y = x[~nans] * factor, y[~nans]
+        if x.size == 1:  # single point, force 0
+            return y[0] / x[0], 0.0, None, None
+        elif x.size == 0 or np.all(x == x[0]):
+            return None, None, None, None
+        else:
+            return weighted_linreg(x, y)
 
 
 class AgilentBatchWizard(QtWidgets.QWizard):
