@@ -122,6 +122,9 @@ class IntensityModel(QtCore.QAbstractTableModel):
         super().__init__(parent)
         self.isotopes: Sequence[SPCalIsotopeBase] = []
         self.intensities: dict[SPCalDataFile, dict[SPCalIsotopeBase, float | None]] = {}
+        self.intensity_errors: dict[
+            SPCalDataFile, dict[SPCalIsotopeBase, float | None]
+        ] = {}
         self.exclusion_regions: dict[SPCalDataFile, list[tuple[float, float]]] = {}
 
     def columnCount(
@@ -197,9 +200,14 @@ class IntensityModel(QtCore.QAbstractTableModel):
                         istart, iend = np.searchsorted(data_file.times, [start, end])
                         mask[istart:iend] = False
                     val = float(np.nanmean(data_file[isotope], where=mask))
+                    rsd = (
+                        float(np.nanstd(data_file[isotope], where=mask, mean=val))
+                    ) / val
                 else:
                     val = None
+                    rsd = None
                 self.intensities[data_file][isotope] = val
+                self.intensity_errors[data_file][isotope] = rsd
             return self.intensities[data_file][isotope]
         elif role == QtCore.Qt.ItemDataRole.BackgroundRole:
             if not index.flags() & QtCore.Qt.ItemFlag.ItemIsEditable:
@@ -213,3 +221,9 @@ class IntensityModel(QtCore.QAbstractTableModel):
             return list(self.intensities.keys())[index.row()]
         elif role == IsotopeRole:
             return self.isotopes[index.column()]
+        elif role == QtCore.Qt.ItemDataRole.DecorationRole:
+            data_file = list(self.intensities.keys())[index.row()]
+            isotope = self.isotopes[index.column()]
+            err = self.intensity_errors[data_file].get(isotope, None)
+            if err is not None and err > 0.1:
+                return QtGui.QIcon.fromTheme("flag-red")
