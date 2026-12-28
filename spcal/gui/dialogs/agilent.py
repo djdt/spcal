@@ -268,8 +268,6 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
 
         self.registerField("batch.path", self.le_path)
         self.registerField("batch.log", self, "batchLogProp")
-        self.registerField("batch.datafiles", self, "datafilesProp")
-        self.registerField("batch.levels", self, "levelsProp")
 
         if path is not None:
             self.loadBatchDirectory(path)
@@ -345,6 +343,8 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
 
 
 class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
+    responseChanged = QtCore.Signal()
+
     def __init__(self, parent: QtWidgets.QWidget | None = None):
         super().__init__(parent=parent)
         self.setTitle("Agilent Batch Wizard")
@@ -389,6 +389,8 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         layout.addWidget(tabs, 0)
         layout.addWidget(self.combo_unit, 0, QtCore.Qt.AlignmentFlag.AlignRight)
         self.setLayout(layout)
+
+        self.registerField("batch.responses", self, "responseProperty")
 
     def concentrations(self) -> dict[SPCalIsotopeBase, np.ndarray]:
         concs = {}
@@ -505,10 +507,27 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         else:
             return weighted_linreg(x, y)
 
+    def getResponses(self) -> dict[SPCalIsotopeBase, float | None]:
+        responses = {}
+        concs = self.concentrations()
+        intensities = self.intensities()
+        for isotope in concs:
+            response, _, _, _ = self.calibrationResult(
+                concs[isotope], intensities[isotope]
+            )
+            if response is not None:
+                responses[isotope] = response
+        return responses
+
+    responseProperty = QtCore.Property(dict, getResponses, notify=responseChanged)
+
 
 class AgilentBatchWizard(QtWidgets.QWizard):
     FILES_PAGE_ID = 0
     CAL_PAGE_ID = 1
+
+    dataFileImported = QtCore.Signal(SPCalAgilentDataFile)
+    responsesImported = QtCore.Signal(tuple)
 
     def __init__(
         self, path: str | Path | None = None, parent: QtWidgets.QWidget | None = None
@@ -520,6 +539,21 @@ class AgilentBatchWizard(QtWidgets.QWizard):
 
         self.setPage(AgilentBatchWizard.FILES_PAGE_ID, self.files_page)
         self.setPage(AgilentBatchWizard.CAL_PAGE_ID, self.cal_page)
+
+    def accept(self):
+        root = Path(self.field("batch.path"))
+        batch_log: list[BatchLogInfo] = self.field("batch.log")
+
+        for info in batch_log:
+            path = info.batchPath(root)
+            if info.acq_result == "Pass" and path is not None and path.exists():
+                self.dataFileImported.emit(SPCalAgilentDataFile.load(path))
+
+        responses: dict[SPCalIsotopeBase, float | None] = self.field("batch.responses")
+        if len(responses) > 0:
+            self.responsesImported.emit(responses)
+
+        super().accept()
 
 
 if __name__ == "__main__":
