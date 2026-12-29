@@ -18,7 +18,9 @@ class DataFileIsotopeModel(QtCore.QAbstractTableModel):
         self.values: dict[SPCalDataFile, dict[SPCalIsotopeBase, float | None]] = {}
 
         self.read_only = read_only
-        self.icons: dict[SPCalDataFile, dict[SPCalIsotopeBase, QtGui.QIcon]] = {}
+        self.value_flags: dict[
+            SPCalDataFile, dict[SPCalIsotopeBase, tuple[QtGui.QIcon, str]]
+        ] = {}
 
     def columnCount(
         self,
@@ -97,13 +99,20 @@ class DataFileIsotopeModel(QtCore.QAbstractTableModel):
             return list(self.values.keys())[index.row()]
         elif role == IsotopeRole:
             return self.isotopes[index.column()]
-        elif role == QtCore.Qt.ItemDataRole.DecorationRole:
+        elif role in [
+            QtCore.Qt.ItemDataRole.DecorationRole,
+            QtCore.Qt.ItemDataRole.ToolTipRole,
+        ]:
             data_file = list(self.values.keys())[index.row()]
             isotope = self.isotopes[index.column()]
-            if data_file in self.icons:
-                icon = self.icons[data_file].get(isotope, None)
-                if icon is not None:
-                    return icon
+            if data_file in self.value_flags:
+                flag = self.value_flags[data_file].get(isotope, None)
+                if flag is not None:
+                    return (
+                        flag[0]
+                        if role == QtCore.Qt.ItemDataRole.DecorationRole
+                        else flag[1]
+                    )
 
     def setData(
         self,
