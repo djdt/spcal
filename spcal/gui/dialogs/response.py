@@ -20,7 +20,7 @@ from spcal.gui.io import (
 )
 from spcal.gui.modelviews import DataFileRole, IsotopeRole
 from spcal.gui.modelviews.basic import BasicTableView
-from spcal.gui.modelviews.response import ConcentrationModel, IntensityModel
+from spcal.gui.modelviews.response import DataFileIsotopeModel
 from spcal.gui.modelviews.values import ValueWidgetDelegate
 from spcal.isotope import SPCalIsotope, SPCalIsotopeBase, SPCalIsotopeExpression
 from spcal.siunits import mass_concentration_units
@@ -48,10 +48,12 @@ class ResponseDialog(QtWidgets.QDialog):
 
         self.calibration = CalibrationView()
 
-        self.model_concs = ConcentrationModel()
+        self.model_concs = DataFileIsotopeModel()
         self.model_concs.isotopes = expressions
-        self.model_intensity = IntensityModel()
+        self.model_intensity = DataFileIsotopeModel(True)
         self.model_intensity.isotopes = expressions
+
+        self.exclusion_regions: dict[SPCalDataFile, list[tuple[float, float]]] = {}
 
         sf = int(QtCore.QSettings().value("SigFigs", 4))  # type: ignore
 
@@ -207,19 +209,60 @@ class ResponseDialog(QtWidgets.QDialog):
         if len(selected.indexes()) > 0:
             self.drawDataFile(selected.indexes()[0])
 
+    def calculateIntensities(self, data_file: SPCalDataFile | None = None):
+        if data_file is not None:
+            data_files = [data_file]
+        else:
+            data_files = list(self.model_concs.values.keys())
+
+        for i, df in enumerate(data_files):
+            self.model_intensity.values[df] = {}
+            self.model_intensity.value_flags[df] = {}
+            for isotope in self.model_intensity.isotopes:
+                if (
+                    isinstance(isotope, SPCalIsotopeExpression)
+                    and isotope.validForIsotopes(df.isotopes)
+                ) or isotope in df.selected_isotopes:
+                    mask = np.ones(df[isotope].shape, dtype=bool)
+                    for start, end in self.exclusion_regions.get(df, []):
+                        istart, iend = np.searchsorted(df.times, [start, end])
+                        mask[istart:iend] = False
+                    signals = df[isotope][mask]
+                    val = float(np.nanmean(signals))
+                    err = float(np.nanstd(signals, mean=val))
+                    drift = float(
+                        np.nanmean(signals[: signals.size // 5])
+                        - np.nanmean(signals[-(signals.size // 5) :])
+                    ) / np.nanmean(signals[: signals.size // 5])
+                else:
+                    val, err, drift = None, None, None
+
+                self.model_intensity.values[df][isotope] = val
+                if val is not None and err is not None and abs(err / val) > 0.50:
+                    print(df, isotope, val, err / val, drift)
+                    self.model_intensity.value_flags[df][isotope] = (
+                        QtGui.QIcon.fromTheme("flag-red"),
+                        "RSD is greater than 50 %",
+                    )
+                if drift is not None and abs(drift) > 0.10:
+                    self.model_intensity.value_flags[df][isotope] = (
+                        QtGui.QIcon.fromTheme("flag-yellow"),
+                        "Possible drift detected",
+                    )
+
+            self.model_intensity.dataChanged.emit(
+                self.model_intensity.index(i, 0),
+                self.model_intensity.index(i, self.model_intensity.columnCount() - 1),
+            )
+
     def updateExclusionRegions(self):
-        index = self.table_concs.currentIndex()
+        index = self.table_concs.selectedIndexes()[0]
         data_file = index.data(DataFileRole)
         regions = self.intensity.fileExclusionRegions()
 
-        self.model_intensity.exclusion_regions[data_file] = regions
-        self.model_intensity.intensities[data_file] = {}
-        self.model_intensity.dataChanged.emit(
-            self.model_intensity.index(index.row(), 0),
-            self.model_intensity.index(
-                index.row(), self.model_intensity.columnCount() - 1
-            ),
-        )
+        self.exclusion_regions[data_file] = regions
+        print(data_file, regions)
+        self.calculateIntensities(data_file)
 
     def drawDataFile(self, index: QtCore.QModelIndex):
         self.intensity.clear()
@@ -245,7 +288,7 @@ class ResponseDialog(QtWidgets.QDialog):
         # Rescale
         self.intensity.setDataLimits(0.0, 1.0)
 
-        for start, end in self.model_intensity.exclusion_regions.get(data_file, []):
+        for start, end in self.exclusion_regions.get(data_file, []):
             self.intensity.addExclusionRegion(start, end)
 
     def dialogLoadFile(self, path: str | Path | None = None) -> ImportDialogBase | None:
@@ -258,8 +301,8 @@ class ResponseDialog(QtWidgets.QDialog):
 
         existing = (
             None
-            if len(self.model_concs.concentrations) == 0
-            else list(self.model_concs.concentrations.keys())[-1]
+            if len(self.model_concs.values) == 0
+            else list(self.model_concs.values.keys())[-1]
         )
         dlg = get_import_dialog_for_path(self, path, existing)
         dlg.dataImported.connect(self.addDataFile)
@@ -289,12 +332,12 @@ class ResponseDialog(QtWidgets.QDialog):
         new_isotopes = sorted(new_isotopes)
 
         self.model_concs.beginResetModel()
-        self.model_concs.concentrations[data_file] = {}
+        self.model_concs.values[data_file] = {}
         self.model_concs.isotopes = new_isotopes
         self.model_concs.endResetModel()
         self.model_intensity.beginResetModel()
-        self.model_intensity.intensities[data_file] = {}
         self.model_intensity.isotopes = new_isotopes
+        self.calculateIntensities(data_file)
         self.model_intensity.endResetModel()
 
     def updateCalibration(self):
@@ -369,19 +412,19 @@ class ResponseDialog(QtWidgets.QDialog):
     def reset(self):
         self.model_concs.beginResetModel()
         self.model_concs.isotopes = []
-        self.model_concs.concentrations.clear()
+        self.model_concs.values.clear()
         self.model_concs.endResetModel()
 
         self.model_intensity.beginResetModel()
         self.model_intensity.isotopes = []
-        self.model_intensity.intensities.clear()
-        self.model_intensity.exclusion_regions.clear()
+        self.model_intensity.values.clear()
         self.model_intensity.endResetModel()
+        self.exclusion_regions.clear()
 
     def dialogSaveToFile(self):
-        if len(self.model_concs.concentrations) == 0:
+        if len(self.model_concs.values) == 0:
             return
-        path = next(iter(self.model_concs.concentrations.keys())).path.parent.joinpath(
+        path = next(iter(self.model_concs.values.keys())).path.parent.joinpath(
             "responses.csv"
         )
         path = get_save_spcal_path(self, [("CSV Documents", ".csv")], path=path)
