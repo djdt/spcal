@@ -1,6 +1,6 @@
 import typing
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -10,7 +10,7 @@ from spcal.datafile import SPCalAgilentDataFile
 from spcal.gui.graphs.calibration import CalibrationView
 from spcal.gui.graphs.colors import current_graph_palette
 from spcal.gui.modelviews.basic import BasicTableView
-from spcal.gui.modelviews.response import ConcentrationModel, IntensityModel
+from spcal.gui.modelviews.response import ResponseIntensityModel, ResponseModel
 from spcal.gui.modelviews.values import ValueWidgetDelegate
 from spcal.gui.objects import DoubleOrEmptyValidator, IntOrEmptyValidator
 from spcal.io.agilent import (
@@ -345,6 +345,26 @@ class AgilentBatchFilesPage(QtWidgets.QWizardPage):
 class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
     responseChanged = QtCore.Signal()
 
+    UNIT_DICT: ClassVar = {
+        "ng/ml": 1e-12,
+        "ng/ul": 1e-9,
+        "ng/mcl": 1e-9,
+        "ug/ml": 1e-9,
+        "ug/ul": 1e-6,
+        "ug/mcl": 1e-6,
+        "mg/ml": 1e-3,
+        "mg/ul": 1e-0,
+        "mg/mcl": 1e-0,
+        "g/ml": 1e-0,
+        "g/ul": 1e3,
+        "g/mcl": 1e3,
+        "%": 0.01,
+        "ppm": 1e-6,
+        "ppb": 1e-9,
+        "ppmv": 1e-6,
+        "ppbv": 1e-9,
+    }
+
     def __init__(self, parent: QtWidgets.QWidget | None = None):
         super().__init__(parent=parent)
         self.setTitle("Agilent Batch Wizard")
@@ -354,8 +374,8 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         self.levels: list[int] = []
         self.isotopes: list[SPCalIsotope] = []
 
-        self.model_concs = ConcentrationModel()
-        self.model_intensity = IntensityModel()
+        self.model_concs = ResponseModel()
+        self.model_intensity = ResponseIntensityModel()
 
         sf = int(QtCore.QSettings().value("SigFigs", 4))  # type: ignore
 
@@ -434,6 +454,7 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
             if info.calibration_level is None or path is None:
                 continue
             df = SPCalAgilentDataFile.load(path)
+            df.selected_isotopes = df.isotopes
             isotopes = isotopes.union(df.isotopes)
             datafiles.append((info.calibration_level, df))
 
@@ -444,22 +465,26 @@ class AgilentBatchCalibrationPage(QtWidgets.QWizardPage):
         self.model_concs.isotopes = isotopes
         self.model_intensity.isotopes = isotopes
 
-        self.model_concs.concentrations.clear()
-        self.model_intensity.intensities.clear()
+        self.model_concs.values.clear()
+        self.model_intensity.values.clear()
 
         datafiles = sorted(datafiles, key=lambda df: df[0])  # sort by level
         for level, df in datafiles:
-            self.model_concs.concentrations[df] = {}
-            self.model_intensity.intensities[df] = {}
-
+            self.model_concs.values[df] = {}
             for cal in calibrations:
                 for tc in targets:
                     if tc.compound_id == cal.compound_id == level:
-                        self.model_concs.concentrations[df][
+                        multiplier = (
+                            AgilentBatchCalibrationPage.UNIT_DICT[
+                                tc.concentration_units.lower()
+                            ]
+                            * mass_concentration_units[self.combo_unit.currentText()]
+                        )
+                        self.model_concs.values[df][
                             isotope_from_target_compound(tc)
-                        ] = cal.level_concentration
-                        # TODO: check unit format in agilent files and match
-                        self.combo_unit.setCurrentText(tc.concentration_units)
+                        ] = cal.level_concentration * multiplier
+
+            self.model_intensity.calculateIntensities(df)
 
         self.model_concs.endResetModel()
         self.model_intensity.endResetModel()
@@ -547,7 +572,9 @@ class AgilentBatchWizard(QtWidgets.QWizard):
         for info in batch_log:
             path = info.batchPath(root)
             if info.acq_result == "Pass" and path is not None and path.exists():
-                self.dataFileImported.emit(SPCalAgilentDataFile.load(path))
+                df = SPCalAgilentDataFile.load(path)
+                df.selected_isotopes = df.isotopes
+                self.dataFileImported.emit(df)
 
         responses: dict[SPCalIsotopeBase, float | None] = self.field("batch.responses")
         if len(responses) > 0:
