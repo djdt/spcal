@@ -210,6 +210,16 @@ class ResponseDialog(QtWidgets.QDialog):
             self.drawDataFile(selected.indexes()[0])
 
     def calculateIntensities(self, data_file: SPCalDataFile | None = None):
+        def drift_stat(x: np.ndarray, nblocks: int = 100):
+            n = x.size // nblocks
+            view = np.reshape(x[: nblocks * n], (nblocks, n))
+
+            means = np.mean(view, axis=1)
+            std = np.median(np.std(view, axis=1)) / np.sqrt(n)
+
+            z = (means - np.mean(means)) / std
+            return np.amax(np.abs(z))
+
         if data_file is not None:
             data_files = [data_file]
         else:
@@ -230,21 +240,20 @@ class ResponseDialog(QtWidgets.QDialog):
                     signals = df[isotope][mask]
                     val = float(np.nanmean(signals))
                     err = float(np.nanstd(signals, mean=val))
-                    drift = float(
-                        np.nanmean(signals[: signals.size // 5])
-                        - np.nanmean(signals[-(signals.size // 5) :])
-                    ) / np.nanmean(signals[: signals.size // 5])
+
+                    drift = drift_stat(signals)
                 else:
                     val, err, drift = None, None, None
 
                 self.model_intensity.values[df][isotope] = val
-                if val is not None and err is not None and abs(err / val) > 0.50:
-                    print(df, isotope, val, err / val, drift)
+                if (
+                    val is not None and err is not None and abs(err / val) > 0.50
+                ):  # 50% RSD
                     self.model_intensity.value_flags[df][isotope] = (
                         QtGui.QIcon.fromTheme("flag-red"),
                         "RSD is greater than 50 %",
                     )
-                if drift is not None and abs(drift) > 0.10:
+                if drift is not None and abs(drift) > 10.0:  # z-score of 10
                     self.model_intensity.value_flags[df][isotope] = (
                         QtGui.QIcon.fromTheme("flag-yellow"),
                         "Possible drift detected",
