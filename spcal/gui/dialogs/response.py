@@ -20,7 +20,7 @@ from spcal.gui.io import (
 )
 from spcal.gui.modelviews import DataFileRole, IsotopeRole
 from spcal.gui.modelviews.basic import BasicTableView
-from spcal.gui.modelviews.response import DataFileIsotopeModel
+from spcal.gui.modelviews.response import ResponseIntensityModel, ResponseModel
 from spcal.gui.modelviews.values import ValueWidgetDelegate
 from spcal.isotope import SPCalIsotope, SPCalIsotopeBase, SPCalIsotopeExpression
 from spcal.siunits import mass_concentration_units
@@ -48,9 +48,9 @@ class ResponseDialog(QtWidgets.QDialog):
 
         self.calibration = CalibrationView()
 
-        self.model_concs = DataFileIsotopeModel()
+        self.model_concs = ResponseModel()
         self.model_concs.isotopes = expressions
-        self.model_intensity = DataFileIsotopeModel(True)
+        self.model_intensity = ResponseIntensityModel()
         self.model_intensity.isotopes = expressions
 
         self.exclusion_regions: dict[SPCalDataFile, list[tuple[float, float]]] = {}
@@ -209,69 +209,13 @@ class ResponseDialog(QtWidgets.QDialog):
         if len(selected.indexes()) > 0:
             self.drawDataFile(selected.indexes()[0])
 
-    def calculateIntensities(self, data_file: SPCalDataFile | None = None):
-        def drift_stat(x: np.ndarray, nblocks: int = 100):
-            n = x.size // nblocks
-            view = np.reshape(x[: nblocks * n], (nblocks, n))
-
-            means = np.mean(view, axis=1)
-            std = np.median(np.std(view, axis=1)) / np.sqrt(n)
-
-            z = (means - np.mean(means)) / std
-            return np.amax(np.abs(z))
-
-        if data_file is not None:
-            data_files = [data_file]
-        else:
-            data_files = list(self.model_concs.values.keys())
-
-        for i, df in enumerate(data_files):
-            self.model_intensity.values[df] = {}
-            self.model_intensity.value_flags[df] = {}
-            for isotope in self.model_intensity.isotopes:
-                if (
-                    isinstance(isotope, SPCalIsotopeExpression)
-                    and isotope.validForIsotopes(df.isotopes)
-                ) or isotope in df.selected_isotopes:
-                    mask = np.ones(df[isotope].shape, dtype=bool)
-                    for start, end in self.exclusion_regions.get(df, []):
-                        istart, iend = np.searchsorted(df.times, [start, end])
-                        mask[istart:iend] = False
-                    signals = df[isotope][mask]
-                    val = float(np.nanmean(signals))
-                    err = float(np.nanstd(signals, mean=val))
-
-                    drift = drift_stat(signals)
-                else:
-                    val, err, drift = None, None, None
-
-                self.model_intensity.values[df][isotope] = val
-                if (
-                    val is not None and err is not None and abs(err / val) > 0.50
-                ):  # 50% RSD
-                    self.model_intensity.value_flags[df][isotope] = (
-                        QtGui.QIcon.fromTheme("flag-red"),
-                        "RSD is greater than 50 %",
-                    )
-                if drift is not None and abs(drift) > 10.0:  # z-score of 10
-                    self.model_intensity.value_flags[df][isotope] = (
-                        QtGui.QIcon.fromTheme("flag-yellow"),
-                        "Possible drift detected",
-                    )
-
-            self.model_intensity.dataChanged.emit(
-                self.model_intensity.index(i, 0),
-                self.model_intensity.index(i, self.model_intensity.columnCount() - 1),
-            )
-
     def updateExclusionRegions(self):
         index = self.table_concs.selectedIndexes()[0]
         data_file = index.data(DataFileRole)
         regions = self.intensity.fileExclusionRegions()
 
         self.exclusion_regions[data_file] = regions
-        print(data_file, regions)
-        self.calculateIntensities(data_file)
+        self.model_intensity.calculateIntensities(data_file, regions)
 
     def drawDataFile(self, index: QtCore.QModelIndex):
         self.intensity.clear()
@@ -346,7 +290,7 @@ class ResponseDialog(QtWidgets.QDialog):
         self.model_concs.endResetModel()
         self.model_intensity.beginResetModel()
         self.model_intensity.isotopes = new_isotopes
-        self.calculateIntensities(data_file)
+        self.model_intensity.calculateIntensities(data_file)
         self.model_intensity.endResetModel()
 
     def updateCalibration(self):
